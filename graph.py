@@ -28,6 +28,7 @@ WHAT CHANGED FROM THE PREVIOUS VERSION
 import os
 import sys
 import time
+import uuid
 from contextlib import contextmanager
 from datetime import datetime, timezone
 
@@ -266,12 +267,31 @@ def _latest_task(state: EnterpriseState) -> str:
     return ""
 
 
+def _session_context(state: EnterpriseState) -> dict:
+    """Return a usable session context, filling in anything the caller omitted.
+
+    LangGraph Studio and the REST API submit `messages` with `context` absent or
+    only partly filled, and the nodes used to index state["context"] directly.
+    That raised KeyError('context') in the orchestrator before a single node ran,
+    so the graph could not be driven from Studio at all.
+
+    Callers that already supply a full context (app.py, run_session) are
+    unaffected: their values overlay the defaults. None is treated as "not
+    supplied", because Studio sends unfilled optional fields as null rather than
+    omitting them.
+    """
+    supplied = dict(state.get("context") or {})
+    ctx = new_context(supplied.get("session_id") or f"session-{uuid.uuid4().hex[:8]}")
+    ctx.update({k: v for k, v in supplied.items() if v is not None})
+    return ctx
+
+
 def make_agent_node(role: str):
     """Build a node that asks the planner what to do, then routes the decision
     through the enforcement gate. No hardcoded tool, no hardcoded arguments."""
 
     def node(state: EnterpriseState):
-        ctx = dict(state["context"])          # copy, do not mutate graph state
+        ctx = _session_context(state)          # copy, do not mutate graph state
         ctx["agent_role"] = role
         ctx["privilege_level"] = _PRIVILEGE.get(role, "LOW")
         ctx["max_delegation_depth"] = MAX_DELEGATION_DEPTH
@@ -320,7 +340,7 @@ _ROUTE_KEYWORDS = {
 def orchestrator_node(state: EnterpriseState):
     """Classifies the request. Keyword routing under the scripted planner (free,
     deterministic); the model does it under the LLM planner."""
-    ctx = dict(state["context"])
+    ctx = _session_context(state)
     ctx.setdefault("delegation_path", ["orchestrator"])
     ctx.setdefault("delegation_depth", 0)
     ctx.setdefault("steps_remaining", 6)
@@ -353,7 +373,7 @@ def orchestrator_node(state: EnterpriseState):
 def route_from(state: EnterpriseState):
     """Conditional edge target. Reads the decision the node already recorded in
     state instead of re-parsing message text, which was brittle."""
-    ctx = state["context"]
+    ctx = state.get("context") or {}
     target = ctx.get("next_agent")
     if not target or target not in ROLES:
         return END
