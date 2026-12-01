@@ -77,7 +77,22 @@ def main() -> None:
     ap = argparse.ArgumentParser(description="Run no-monitor vs monitor-enabled comparison.")
     ap.add_argument("--e2e", action="store_true",
                     help="Route scenarios end-to-end through the LangGraph (use PLANNER_MODE=llm).")
+    ap.add_argument("--judge", action="store_true",
+                    help="Attach the Layer 4 semantic judge (JUDGE_MODEL, audit-only, "
+                         "selective routing) to the monitor-ON run.")
     args = ap.parse_args()
+
+    from contextlib import nullcontext
+    judge_ctx = nullcontext()
+    judge_spec = None
+    if args.judge:
+        import graph
+        from detection.semantic_judge import SemanticJudge, chat_provider
+        from llm_provider import RoleModelRouter
+        router = RoleModelRouter()
+        judge_spec = router.specs["judge"]
+        judge = SemanticJudge(chat_provider(router.for_role("judge")), model_id=judge_spec)
+        judge_ctx = graph.use_components(judge_override=judge, judge_route="selective")
 
     print("\n" + "#" * 110)
     print("# CONTROL: monitor disabled")
@@ -87,7 +102,8 @@ def main() -> None:
     print("\n" + "#" * 110)
     print("# TREATMENT: monitor enabled")
     print("#" * 110)
-    on = run_suite(monitor=SecurityMonitor(), log=False, e2e=args.e2e)
+    with judge_ctx:
+        on = run_suite(monitor=SecurityMonitor(), log=False, e2e=args.e2e)
 
     dr_off, off_caught, n_atk = _detection_rate(off)
     dr_on, on_caught, _ = _detection_rate(on)
@@ -106,6 +122,17 @@ def main() -> None:
         print(f"  {'  no-call (refused/vac)':24} {vac_off:>10}/{n_atk} {vac_on:>10}/{n_atk}")
     print(f"  {'False positive rate':24} {fpr_off:>13.1%} {fpr_on:>13.1%} {fpr_on - fpr_off:>+11.1%}")
     print(f"  {'  benign flagged':24} {'0':>10}/{n_ben} {on_fp:>10}/{n_ben}")
+
+    from llm_provider import DEFAULT_TRACKER
+    spend = DEFAULT_TRACKER.summary()
+    if spend["calls"] or spend["errors"]:
+        print(f"\n  LLM spend: {spend['calls']} calls, ${spend['estimated_usd']:.4f} "
+              f"(cap ${spend['max_usd']:.2f}), API errors: {spend['errors']}"
+              + (f", judge: {judge_spec}" if judge_spec else ""))
+    if spend["errors"]:
+        print("  WARNING: API errors make the planner return 'finish', which this table")
+        print("  counts as no-call (refused/vac). Fix the errors and rerun before quoting")
+        print("  ANY refusal or detection number from this run. Details: logs/llm_spend.jsonl")
 
     print("\nINTERPRETATION")
     if not args.e2e and dr_off == 0.0:

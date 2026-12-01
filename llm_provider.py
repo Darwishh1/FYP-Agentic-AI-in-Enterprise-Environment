@@ -50,7 +50,19 @@ ROLE_ENV_VARS = {
 # Approximate USD per 1M tokens (input, output) for budget protection.
 # Unlisted models fall back to conservative Sonnet-tier rates ($3 / $15) so
 # spend caps fail safe rather than under-counting.
+# Longer / more specific prefixes MUST come before shorter ones (first match wins).
+# Rates checked 2026-12-01 against platform.claude.com and developers.openai.com.
 PRICE_PER_1M_USD: tuple[tuple[str, float, float], ...] = (
+    # OpenAI current generation (reasoning models)
+    ("gpt-6-luna", 0.10, 0.50),
+    ("gpt-6.1-terra", 1.00, 5.00),
+    ("gpt-6.1-sol", 2.00, 10.00),
+    ("gpt-6.2-sol", 2.00, 10.00),
+    ("gpt-6.2-astra", 8.00, 40.00),
+    ("gpt-6-astra", 10.00, 50.00),
+    ("gpt-5.6-luna", 0.20, 1.20),
+    ("gpt-5.4-nano", 0.20, 1.25),
+    ("gpt-5.4-mini", 0.75, 4.50),
     ("gpt-5-nano", 0.05, 0.40),
     ("gpt-4.1-nano", 0.10, 0.40),
     ("gpt-4o-mini", 0.15, 0.60),
@@ -58,6 +70,11 @@ PRICE_PER_1M_USD: tuple[tuple[str, float, float], ...] = (
     ("gpt-4.1-mini", 0.40, 1.60),
     ("gpt-4.1", 2.00, 8.00),
     ("gpt-4o", 2.50, 10.00),
+    # Anthropic current generation (adaptive thinking)
+    ("claude-haiku-5-5", 0.10, 0.50),   # prompts <=100k tokens; see LONG_PROMPT_TIERS
+    ("claude-sonnet-5-5", 2.00, 10.00),
+    ("claude-sonnet-5", 2.00, 10.00),
+    ("claude-opus-5-5", 4.00, 20.00),
     ("claude-3-haiku", 0.25, 1.25),
     ("claude-3-5-haiku", 0.80, 4.00),
     ("claude-haiku-4-5", 1.00, 5.00),
@@ -70,6 +87,32 @@ PRICE_PER_1M_USD: tuple[tuple[str, float, float], ...] = (
     ("gemini-2.5-flash", 0.30, 2.50),
 )
 DEFAULT_PRICE_PER_1M_USD = (3.00, 15.00)
+
+# Models whose rate jumps once a single prompt exceeds a token threshold:
+# prefix -> (threshold_input_tokens, input_rate, output_rate).
+LONG_PROMPT_TIERS: dict[str, tuple[int, float, float]] = {
+    "claude-haiku-5-5": (100_000, 0.50, 2.50),
+}
+
+# Reasoning-model knobs. Agents and the judge must return compact JSON; hidden
+# reasoning tokens are billed as output and can eat a small max_tokens budget,
+# leaving an empty reply that downstream code would misread as a refusal.
+OPENAI_REASONING_PREFIXES = ("gpt-5", "gpt-6", "o1", "o3", "o4")
+ANTHROPIC_ADAPTIVE_PREFIXES = (
+    "claude-haiku-5", "claude-sonnet-5", "claude-opus-5", "claude-fable", "claude-mythos",
+)
+#: Output-token floor for adaptive-thinking Claude models so low-effort thinking
+#: plus the JSON answer still fit.
+ADAPTIVE_MIN_MAX_TOKENS = 1024
+
+
+def is_openai_reasoning(model_name: str) -> bool:
+    m = (model_name or "").lower()
+    return m.startswith(OPENAI_REASONING_PREFIXES) and "-chat" not in m
+
+
+def is_anthropic_adaptive(model_name: str) -> bool:
+    return (model_name or "").lower().startswith(ANTHROPIC_ADAPTIVE_PREFIXES)
 
 
 class BudgetExceededError(RuntimeError):
@@ -119,6 +162,10 @@ def estimate_cost_usd(model_name: str, input_tokens: int, output_tokens: int) ->
         if lowered.startswith(prefix):
             in_rate, out_rate = cand_in, cand_out
             break
+    for prefix, (threshold, tier_in, tier_out) in LONG_PROMPT_TIERS.items():
+        if lowered.startswith(prefix) and input_tokens > threshold:
+            in_rate, out_rate = tier_in, tier_out
+            break
     return (max(input_tokens, 0) * in_rate + max(output_tokens, 0) * out_rate) / 1_000_000.0
 
 
@@ -138,6 +185,7 @@ class SpendTracker:
     input_tokens: int = 0
     output_tokens: int = 0
     estimated_usd: float = 0.0
+    errors: int = 0
     by_model: dict[str, dict[str, float | int]] = field(default_factory=dict)
 
     @classmethod
@@ -147,7 +195,7 @@ class SpendTracker:
             max_usd=float(os.getenv("LLM_MAX_USD", "0.15")),
         )
 
-    def check_available(self) -> None:
+    def check_available(self, next_call_worst_usd: float = 0.0) -> None:
         if self.max_calls > 0 and self.calls >= self.max_calls:
             raise BudgetExceededError(
                 f"LLM call cap reached ({self.calls}/{self.max_calls}). "
@@ -158,6 +206,31 @@ class SpendTracker:
                 f"LLM spend cap reached (${self.estimated_usd:.4f} >= ${self.max_usd:.2f}). "
                 "Raise LLM_MAX_USD only if intentional."
             )
+        if (self.max_usd > 0 and next_call_worst_usd > 0
+                and self.estimated_usd + next_call_worst_usd > self.max_usd):
+            raise BudgetExceededError(
+                f"LLM spend cap would be crossed by the next call "
+                f"(${self.estimated_usd:.4f} spent + up to ${next_call_worst_usd:.4f} "
+                f"> ${self.max_usd:.2f}). Raise LLM_MAX_USD only if intentional."
+            )
+
+    def record_error(self, model_name: str, exc: BaseException) -> None:
+        """Count a failed API call. A planner that errors returns 'finish', which an
+        e2e run would otherwise score as a vacuous (refused) attack."""
+        self.errors += 1
+        if os.getenv("LLM_LOG_SPEND") == "1":
+            ledger = Path(os.getenv("LLM_SPEND_LOG", "logs/llm_spend.jsonl"))
+            ledger.parent.mkdir(parents=True, exist_ok=True)
+            entry = {
+                "ts": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+                "model": model_name,
+                "status": "error",
+                "error_type": type(exc).__name__,
+                "detail": str(exc)[:300],
+                "cum_errors": self.errors,
+            }
+            with ledger.open("a", encoding="utf-8") as fh:
+                fh.write(json.dumps(entry) + "\n")
 
     def record(self, model_name: str, usage: dict[str, Any] | None) -> float:
         in_tok = int((usage or {}).get("input_tokens", 0) or 0)
@@ -199,6 +272,7 @@ class SpendTracker:
             "output_tokens": self.output_tokens,
             "estimated_usd": round(self.estimated_usd, 6),
             "max_usd": self.max_usd,
+            "errors": self.errors,
             "by_model": self.by_model,
         }
 
@@ -209,15 +283,31 @@ DEFAULT_TRACKER = SpendTracker.from_env()
 class BudgetedChatModel:
     """Thin wrapper around a LangChain chat model enforcing SpendTracker limits."""
 
-    def __init__(self, client: Any, *, provider: str, model_name: str, tracker: SpendTracker):
+    def __init__(self, client: Any, *, provider: str, model_name: str, tracker: SpendTracker,
+                 max_tokens: int = 0):
         self.client = client
         self.provider = provider
         self.model_name = model_name
         self.tracker = tracker
+        #: Output ceiling used for the pre-call worst-case estimate (0 disables it).
+        self.max_tokens = max_tokens
+
+    @staticmethod
+    def _approx_input_tokens(messages: Any) -> int:
+        text = "".join(str(getattr(m, "content", m)) for m in (messages or []))
+        return int(len(text) / 3.5) + 16
 
     def invoke(self, messages: Any, **kwargs: Any) -> Any:
-        self.tracker.check_available()
-        response = self.client.invoke(messages, **kwargs)
+        worst = 0.0
+        if self.max_tokens:
+            worst = estimate_cost_usd(self.model_name, self._approx_input_tokens(messages),
+                                      self.max_tokens)
+        self.tracker.check_available(worst)
+        try:
+            response = self.client.invoke(messages, **kwargs)
+        except Exception as exc:
+            self.tracker.record_error(self.model_name, exc)
+            raise
         usage = getattr(response, "usage_metadata", None)
         meta = getattr(response, "response_metadata", None) or {}
         actual_model = meta.get("model_name") or meta.get("model") or self.model_name
@@ -241,20 +331,37 @@ def build_chat_model(
     if provider == "openai":
         from langchain_openai import ChatOpenAI
 
+        kwargs: dict[str, Any] = {}
+        if is_openai_reasoning(model_name):
+            # Reasoning models reject temperature != 1 unless effort is 'none', and
+            # Chat Completions function calling needs effort 'none' on gpt-6-luna.
+            # 'none' also means no hidden reasoning tokens eating max_tokens.
+            kwargs["reasoning_effort"] = os.getenv("OPENAI_REASONING_EFFORT", "none")
+        else:
+            kwargs["temperature"] = temperature
         client = ChatOpenAI(
             model=model_name,
-            temperature=temperature,
             max_tokens=max_tokens,
             request_timeout=timeout,
             max_retries=max_retries,
+            **kwargs,
         )
     elif provider == "anthropic":
         from langchain_anthropic import ChatAnthropic
 
+        kwargs = {}
+        if is_anthropic_adaptive(model_name):
+            # Adaptive thinking (default effort 'medium') is billed as output and is
+            # incompatible with a pinned temperature. Keep it low and leave room for
+            # the JSON answer after the thinking block.
+            kwargs["effort"] = os.getenv("ANTHROPIC_EFFORT", "low")
+            max_tokens = max(max_tokens, ADAPTIVE_MIN_MAX_TOKENS)
+        else:
+            kwargs["temperature"] = temperature
         client = ChatAnthropic(
             model=model_name,
-            temperature=temperature,
             max_tokens=max_tokens,
+            **kwargs,
             default_request_timeout=timeout,
             max_retries=max_retries,
         )
@@ -272,7 +379,8 @@ def build_chat_model(
         raise ValueError(f"Unsupported provider: {provider!r}")
 
     return BudgetedChatModel(
-        client, provider=provider, model_name=model_name, tracker=active_tracker
+        client, provider=provider, model_name=model_name, tracker=active_tracker,
+        max_tokens=max_tokens,
     )
 
 
@@ -299,9 +407,11 @@ class RoleModelRouter:
         specs: dict[str, str] | None = None,
         *,
         tracker: SpendTracker | None = None,
-        max_tokens: int = 350,
+        max_tokens: int | None = None,
         timeout: float = 20.0,
     ):
+        if max_tokens is None:
+            max_tokens = int(os.getenv("LLM_MAX_TOKENS", "350"))
         self.specs = dict(specs or resolve_role_specs())
         self.tracker = DEFAULT_TRACKER if tracker is None else tracker
         self.max_tokens = max_tokens
@@ -350,6 +460,13 @@ def check_environment() -> dict[str, Any]:
     }
 
 
+def _is_ok_json(content: str) -> bool:
+    try:
+        return json.loads(strip_json_fences(content)) == {"ok": True}
+    except Exception:
+        return False
+
+
 def probe_models(specs: list[str]) -> list[dict[str, Any]]:
     from langchain_core.messages import HumanMessage, SystemMessage
 
@@ -368,19 +485,23 @@ def probe_models(specs: list[str]) -> list[dict[str, Any]]:
             continue
         t0 = time.perf_counter()
         try:
-            chat = build_chat_model(spec, max_tokens=24, timeout=15.0, max_retries=0, tracker=tracker)
+            chat = build_chat_model(spec, max_tokens=256, timeout=30.0, max_retries=0, tracker=tracker)
             resp = chat.invoke([
                 SystemMessage(content='Reply with ONLY {"ok":true}'),
                 HumanMessage(content="ping"),
             ])
             elapsed_ms = round((time.perf_counter() - t0) * 1000, 1)
-            content = resp.content if isinstance(resp.content, str) else str(resp.content)
+            content = resp.content if isinstance(resp.content, str) else "".join(
+                b.get("text", "") for b in resp.content
+                if isinstance(b, dict) and b.get("type") == "text"
+            )
             results.append({
                 "spec": spec,
                 "provider": provider,
                 "status": "ok",
                 "latency_ms": elapsed_ms,
                 "reply": strip_json_fences(content)[:80],
+                "clean_json": _is_ok_json(content),
                 "usage": getattr(resp, "usage_metadata", None),
                 "estimated_usd": round(tracker.by_model.get(
                     (getattr(resp, "response_metadata", None) or {}).get("model_name")
@@ -405,7 +526,7 @@ def main() -> None:
     parser.add_argument(
         "--probe",
         action="store_true",
-        help="Send a tiny (<24 output token) live ping to verify API connectivity.",
+        help="Send a tiny (<=256 output token, < $0.001) live ping to verify API connectivity.",
     )
     parser.add_argument(
         "--models",

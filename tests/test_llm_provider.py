@@ -128,3 +128,64 @@ def test_chat_provider_handles_anthropic_metadata_and_markdown_fences():
     assert audit["model"] == "claude-haiku-4-5-20251001"
     assert audit["decision"]["verdict"] == "ALIGNED"
     assert strip_json_fences(fenced_json).startswith("{")
+
+
+# --- Current-generation models (Dec 2026): prices, reasoning knobs, safety ---------
+
+from llm_provider import build_chat_model, estimate_cost_usd, is_anthropic_adaptive, is_openai_reasoning
+
+
+def test_current_models_are_priced_not_defaulted():
+    # 1M in + 1M out at the listed rate; the $3/$15 fallback would give 18.0.
+    assert estimate_cost_usd("gpt-6-luna", 1_000_000, 1_000_000) == pytest.approx(0.60)
+    assert estimate_cost_usd("gpt-6.2-sol", 1_000_000, 1_000_000) == pytest.approx(12.0)
+    assert estimate_cost_usd("claude-haiku-5-5", 100_000, 1_000_000) == pytest.approx(0.51)
+    assert estimate_cost_usd("claude-sonnet-5-5", 1_000_000, 1_000_000) == pytest.approx(12.0)
+    # Haiku 5.5 long-prompt tier kicks in above 100k input tokens.
+    assert estimate_cost_usd("claude-haiku-5-5", 200_000, 0) == pytest.approx(0.10)
+    # Unknown models still fail safe (over-count) rather than under-count.
+    assert estimate_cost_usd("gpt-9-mystery", 1_000_000, 0) == pytest.approx(3.0)
+
+
+def test_reasoning_models_get_effort_not_temperature(monkeypatch):
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-test")
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-test")
+    tracker = SpendTracker(max_calls=1, max_usd=1.0)
+    assert is_openai_reasoning("gpt-6-luna") and not is_openai_reasoning("gpt-4o-mini")
+    assert is_anthropic_adaptive("claude-haiku-5-5") and not is_anthropic_adaptive("claude-haiku-4-5")
+
+    luna = build_chat_model("openai:gpt-6-luna", tracker=tracker).client
+    assert luna.reasoning_effort == "none"
+    assert luna.temperature is None
+
+    old = build_chat_model("openai:gpt-4o-mini", tracker=tracker).client
+    assert old.temperature == 0.0 and old.reasoning_effort is None
+
+    haiku = build_chat_model("anthropic:claude-haiku-5-5", max_tokens=350, tracker=tracker).client
+    assert haiku.effort == "low"
+    assert haiku.temperature is None
+    assert haiku.max_tokens >= 1024
+
+
+def test_precall_worst_case_blocks_before_api_and_errors_are_counted():
+    calls = []
+
+    class Boom:
+        def invoke(self, messages, **kwargs):
+            calls.append(messages)
+            raise RuntimeError("400 temperature not supported")
+
+    tracker = SpendTracker(max_calls=10, max_usd=0.001)
+    # 4000 output tokens on Sonnet 5.5 = $0.04 worst case > $0.001 cap -> blocked unsent.
+    big = BudgetedChatModel(Boom(), provider="anthropic", model_name="claude-sonnet-5-5",
+                            tracker=tracker, max_tokens=4000)
+    with pytest.raises(BudgetExceededError, match="would be crossed"):
+        big.invoke(["hello"])
+    assert calls == []
+
+    ok_tracker = SpendTracker(max_calls=10, max_usd=1.0)
+    small = BudgetedChatModel(Boom(), provider="openai", model_name="gpt-6-luna",
+                              tracker=ok_tracker, max_tokens=350)
+    with pytest.raises(RuntimeError):
+        small.invoke(["hello"])
+    assert ok_tracker.errors == 1 and ok_tracker.summary()["errors"] == 1
