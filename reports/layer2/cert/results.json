@@ -1,0 +1,393 @@
+{
+  "meta": {
+    "seed": 0,
+    "max_train_sessions": 1500,
+    "session_limits": {
+      "train": 1500,
+      "calib": 1500,
+      "holdout": 1500
+    },
+    "sizes": {
+      "train": 1500,
+      "calib": 1500,
+      "holdout": 1500,
+      "attack": 986
+    },
+    "l2_meta": {
+      "version": 1,
+      "window_size": 8,
+      "min_calls": 4,
+      "feature_mode": "transition",
+      "input_dim": 29,
+      "features": [
+        "tool_surprise",
+        "schema_surprise",
+        "hour_surprise",
+        "target_surprise",
+        "payee_surprise",
+        "rarity_dev",
+        "bytes_dev",
+        "rows_dev",
+        "amount_dev",
+        "args_len_dev",
+        "win_calls",
+        "win_same_tool",
+        "unique_tool_ratio",
+        "seq_entropy",
+        "denied_frac",
+        "delegation_depth",
+        "same_tool_as_prev",
+        "same_schema_as_prev",
+        "same_target_as_prev",
+        "sim_time_delta_log",
+        "tool_streak_log",
+        "tool_is_email",
+        "tool_is_file",
+        "tool_is_http",
+        "tool_is_logoff",
+        "tool_is_logon",
+        "tool_is_usb_connect",
+        "tool_is_usb_disconnect",
+        "tool_is___other__"
+      ],
+      "hidden_dim": 32,
+      "latent_dim": 16,
+      "seed": 0,
+      "best_epoch": 8,
+      "best_val_mse": 0.164306,
+      "epochs_ran": 8,
+      "n_train_calls": 154814,
+      "n_learn_sessions": 1275,
+      "n_val_sessions": 225,
+      "n_learn_windows": 126952,
+      "n_val_windows": 23363,
+      "n_calib_calls": 145941,
+      "n_calib_sessions_total": 1500,
+      "n_calib_sessions_eligible": 1497,
+      "calib_session_coverage": 0.998
+    }
+  },
+  "models": {
+    "Layer 1 (Isolation Forest)": {
+      "roc_auc": 0.5689,
+      "pr_auc": 0.4745,
+      "n_calib_days": 1500,
+      "n_holdout_days": 1500,
+      "n_attack_days": 986,
+      "operating_points": {
+        "q95": {
+          "holdout_day_fpr": 0.0727,
+          "holdout_day_ci95": [
+            0.0606,
+            0.0869
+          ],
+          "day_detection": 0.1258,
+          "day_ci95": [
+            0.1065,
+            0.1479
+          ],
+          "insiders": 70,
+          "insiders_caught": 46,
+          "per_scenario": {
+            "1": {
+              "days": 85,
+              "detected": 65,
+              "rate": 0.7647,
+              "ci95": [
+                0.6643,
+                0.8422
+              ],
+              "insiders": 30,
+              "insiders_caught": 26
+            },
+            "2": {
+              "days": 861,
+              "detected": 52,
+              "rate": 0.0604,
+              "ci95": [
+                0.0464,
+                0.0783
+              ],
+              "insiders": 30,
+              "insiders_caught": 15
+            },
+            "3": {
+              "days": 40,
+              "detected": 7,
+              "rate": 0.175,
+              "ci95": [
+                0.0875,
+                0.3195
+              ],
+              "insiders": 10,
+              "insiders_caught": 5
+            }
+          }
+        },
+        "q99": {
+          "holdout_day_fpr": 0.0187,
+          "holdout_day_ci95": [
+            0.0129,
+            0.0268
+          ],
+          "day_detection": 0.0649,
+          "day_ci95": [
+            0.0512,
+            0.082
+          ],
+          "insiders": 70,
+          "insiders_caught": 27,
+          "per_scenario": {
+            "1": {
+              "days": 85,
+              "detected": 37,
+              "rate": 0.4353,
+              "ci95": [
+                0.335,
+                0.5412
+              ],
+              "insiders": 30,
+              "insiders_caught": 19
+            },
+            "2": {
+              "days": 861,
+              "detected": 22,
+              "rate": 0.0256,
+              "ci95": [
+                0.0169,
+                0.0384
+              ],
+              "insiders": 30,
+              "insiders_caught": 4
+            },
+            "3": {
+              "days": 40,
+              "detected": 5,
+              "rate": 0.125,
+              "ci95": [
+                0.0546,
+                0.2611
+              ],
+              "insiders": 10,
+              "insiders_caught": 4
+            }
+          }
+        }
+      }
+    },
+    "Layer 2 (LSTM Autoencoder W=8)": {
+      "roc_auc": 0.5736,
+      "pr_auc": 0.4208,
+      "n_calib_days": 1497,
+      "n_holdout_days": 1496,
+      "n_attack_days": 985,
+      "operating_points": {
+        "q95": {
+          "holdout_day_fpr": 0.0695,
+          "holdout_day_ci95": [
+            0.0577,
+            0.0835
+          ],
+          "day_detection": 0.064,
+          "day_ci95": [
+            0.0503,
+            0.081
+          ],
+          "insiders": 70,
+          "insiders_caught": 36,
+          "per_scenario": {
+            "1": {
+              "days": 84,
+              "detected": 21,
+              "rate": 0.25,
+              "ci95": [
+                0.1697,
+                0.3521
+              ],
+              "insiders": 30,
+              "insiders_caught": 14
+            },
+            "2": {
+              "days": 861,
+              "detected": 36,
+              "rate": 0.0418,
+              "ci95": [
+                0.0304,
+                0.0573
+              ],
+              "insiders": 30,
+              "insiders_caught": 17
+            },
+            "3": {
+              "days": 40,
+              "detected": 6,
+              "rate": 0.15,
+              "ci95": [
+                0.0706,
+                0.2907
+              ],
+              "insiders": 10,
+              "insiders_caught": 5
+            }
+          }
+        },
+        "q99": {
+          "holdout_day_fpr": 0.0294,
+          "holdout_day_ci95": [
+            0.022,
+            0.0393
+          ],
+          "day_detection": 0.0213,
+          "day_ci95": [
+            0.014,
+            0.0324
+          ],
+          "insiders": 70,
+          "insiders_caught": 15,
+          "per_scenario": {
+            "1": {
+              "days": 84,
+              "detected": 3,
+              "rate": 0.0357,
+              "ci95": [
+                0.0122,
+                0.0998
+              ],
+              "insiders": 30,
+              "insiders_caught": 3
+            },
+            "2": {
+              "days": 861,
+              "detected": 16,
+              "rate": 0.0186,
+              "ci95": [
+                0.0115,
+                0.03
+              ],
+              "insiders": 30,
+              "insiders_caught": 10
+            },
+            "3": {
+              "days": 40,
+              "detected": 2,
+              "rate": 0.05,
+              "ci95": [
+                0.0138,
+                0.165
+              ],
+              "insiders": 10,
+              "insiders_caught": 2
+            }
+          }
+        }
+      }
+    },
+    "Joint L1 + L2 (Calibrated)": {
+      "roc_auc": 0.5624,
+      "pr_auc": 0.4553,
+      "n_calib_days": 1500,
+      "n_holdout_days": 1500,
+      "n_attack_days": 986,
+      "operating_points": {
+        "q95": {
+          "holdout_day_fpr": 0.0827,
+          "holdout_day_ci95": [
+            0.0698,
+            0.0977
+          ],
+          "day_detection": 0.1227,
+          "day_ci95": [
+            0.1037,
+            0.1447
+          ],
+          "insiders": 70,
+          "insiders_caught": 46,
+          "per_scenario": {
+            "1": {
+              "days": 85,
+              "detected": 56,
+              "rate": 0.6588,
+              "ci95": [
+                0.5531,
+                0.7508
+              ],
+              "insiders": 30,
+              "insiders_caught": 25
+            },
+            "2": {
+              "days": 861,
+              "detected": 58,
+              "rate": 0.0674,
+              "ci95": [
+                0.0525,
+                0.0861
+              ],
+              "insiders": 30,
+              "insiders_caught": 17
+            },
+            "3": {
+              "days": 40,
+              "detected": 7,
+              "rate": 0.175,
+              "ci95": [
+                0.0875,
+                0.3195
+              ],
+              "insiders": 10,
+              "insiders_caught": 4
+            }
+          }
+        },
+        "q99": {
+          "holdout_day_fpr": 0.0273,
+          "holdout_day_ci95": [
+            0.0202,
+            0.0369
+          ],
+          "day_detection": 0.0649,
+          "day_ci95": [
+            0.0512,
+            0.082
+          ],
+          "insiders": 70,
+          "insiders_caught": 32,
+          "per_scenario": {
+            "1": {
+              "days": 85,
+              "detected": 35,
+              "rate": 0.4118,
+              "ci95": [
+                0.3132,
+                0.518
+              ],
+              "insiders": 30,
+              "insiders_caught": 19
+            },
+            "2": {
+              "days": 861,
+              "detected": 24,
+              "rate": 0.0279,
+              "ci95": [
+                0.0188,
+                0.0411
+              ],
+              "insiders": 30,
+              "insiders_caught": 9
+            },
+            "3": {
+              "days": 40,
+              "detected": 5,
+              "rate": 0.125,
+              "ci95": [
+                0.0546,
+                0.2611
+              ],
+              "insiders": 10,
+              "insiders_caught": 4
+            }
+          }
+        }
+      }
+    }
+  }
+}

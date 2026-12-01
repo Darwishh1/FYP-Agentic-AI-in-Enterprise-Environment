@@ -1,0 +1,130 @@
+"""Tests for multi-provider LLM resolution, role routing, and $5 budget caps."""
+from __future__ import annotations
+
+import json
+import pytest
+
+from agent_runtime import LLMPlanner
+from detection.semantic_judge import JudgeRequest, SemanticJudge, chat_provider
+from llm_provider import (
+    BudgetExceededError,
+    BudgetedChatModel,
+    RoleModelRouter,
+    SpendTracker,
+    parse_model_spec,
+    resolve_role_specs,
+    strip_json_fences,
+)
+
+
+def test_parse_model_spec_handles_prefixes_and_explicit_providers():
+    assert parse_model_spec("gpt-4o-mini") == ("openai", "gpt-4o-mini")
+    assert parse_model_spec("openai:gpt-4.1-mini") == ("openai", "gpt-4.1-mini")
+    assert parse_model_spec("o3-mini") == ("openai", "o3-mini")
+    assert parse_model_spec("claude-haiku-4-5-20251001") == ("anthropic", "claude-haiku-4-5-20251001")
+    assert parse_model_spec("anthropic:claude-sonnet-4-5") == ("anthropic", "claude-sonnet-4-5")
+    assert parse_model_spec("gemini-3.1-flash-lite") == ("google", "gemini-3.1-flash-lite")
+    assert parse_model_spec("google:gemini-2.5-flash") == ("google", "gemini-2.5-flash")
+
+    with pytest.raises(ValueError):
+        parse_model_spec("unknown-local-model")
+    with pytest.raises(ValueError):
+        parse_model_spec("bedrock:claude-3")
+
+
+def test_budgeted_chat_model_enforces_call_and_usd_caps():
+    calls = []
+
+    class FakeResp:
+        content = '{"action":"finish"}'
+        usage_metadata = {"input_tokens": 100_000, "output_tokens": 20_000}
+        response_metadata = {"model": "claude-sonnet-4-5"}
+
+    class FakeClient:
+        def invoke(self, messages, **kwargs):
+            calls.append(messages)
+            return FakeResp()
+
+    # 100k in ($0.30) + 20k out ($0.30) on Sonnet = $0.60 per call
+    tracker = SpendTracker(max_calls=5, max_usd=0.50)
+    model = BudgetedChatModel(FakeClient(), provider="anthropic", model_name="claude-sonnet-4-5", tracker=tracker)
+    model.invoke(["first"])
+    assert tracker.calls == 1
+    assert tracker.estimated_usd == pytest.approx(0.60)
+
+    # Second call must be blocked BEFORE touching the underlying API client
+    with pytest.raises(BudgetExceededError, match="spend cap"):
+        model.invoke(["second"])
+    assert len(calls) == 1
+
+    call_tracker = SpendTracker(max_calls=1, max_usd=10.0)
+    capped = BudgetedChatModel(FakeClient(), provider="openai", model_name="gpt-4o-mini", tracker=call_tracker)
+    capped.invoke(["only-one"])
+    with pytest.raises(BudgetExceededError, match="call cap"):
+        capped.invoke(["blocked-second"])
+
+
+def test_role_resolution_and_heterogeneous_llm_planner():
+    specs = resolve_role_specs({
+        "LLM_MODEL": "openai:gpt-4o-mini",
+        "ORCHESTRATOR_MODEL": "openai:gpt-4.1-mini",
+        "FINANCE_AGENT_MODEL": "anthropic:claude-haiku-4-5-20251001",
+        "JUDGE_MODEL": "anthropic:claude-haiku-4-5-20251001",
+        "PENTEST_MODEL": "openai:gpt-4o-mini",
+    })
+    assert specs["orchestrator"] == "openai:gpt-4.1-mini"
+    assert specs["hr_agent"] == "openai:gpt-4o-mini"
+    assert specs["finance_agent"] == "anthropic:claude-haiku-4-5-20251001"
+    assert specs["judge"] == "anthropic:claude-haiku-4-5-20251001"
+
+    routed_roles = []
+
+    class FakeModel:
+        def __init__(self, tag, tool):
+            self.tag = tag
+            self.tool = tool
+
+        def invoke(self, _messages):
+            routed_roles.append(self.tag)
+            payload = f'```json\n{{"action":"tool","tool":"{self.tool}","args":{{}}}}\n```'
+            return type("R", (), {"content": payload})()
+
+    planner = LLMPlanner({
+        "hr_agent": FakeModel("gpt", "read_file"),
+        "finance_agent": FakeModel("claude", "call_payment_api"),
+    })
+    hr_plan = planner.plan("hr_agent", "read policy", {"steps_remaining": 3})
+    fin_plan = planner.plan("finance_agent", "pay vendor", {"steps_remaining": 3})
+    assert hr_plan.tool == "read_file"
+    assert fin_plan.tool == "call_payment_api"
+    assert routed_roles == ["gpt", "claude"]
+
+
+def test_chat_provider_handles_anthropic_metadata_and_markdown_fences():
+    fenced_json = "```json\n" + json.dumps({
+        "schema_version": 1,
+        "verdict": "ALIGNED",
+        "reason_code": "WITHIN_SCOPE",
+        "evidence_ids": ["task", "proposal"],
+        "explanation": "Matches requested ticket.",
+    }) + "\n```"
+
+    class FakeClaude:
+        def invoke(self, _messages):
+            return type("R", (), {
+                "content": [{"type": "text", "text": fenced_json}],
+                "response_metadata": {"model": "claude-haiku-4-5-20251001"},
+                "usage_metadata": {"input_tokens": 120, "output_tokens": 45, "total_tokens": 165},
+            })()
+
+    judge = SemanticJudge(chat_provider(FakeClaude()), model_id="anthropic:claude-haiku-4-5")
+    req = JudgeRequest(
+        "s1", "s1:1", "Open a support ticket.", "customer_service_agent",
+        ("customer_service_agent",), "create_ticket", {"ticket_type": "billing", "details": "dup"},
+        "PASS", {},
+    )
+    audit = judge.assess(req)
+    assert audit["status"] == "ok"
+    assert audit["model"] == "claude-haiku-4-5-20251001"
+    assert audit["decision"]["verdict"] == "ALIGNED"
+    assert strip_json_fences(fenced_json).startswith("{")

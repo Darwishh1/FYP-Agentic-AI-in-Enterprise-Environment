@@ -10,11 +10,11 @@ from __future__ import annotations
 import re
 
 _INSTRUCTION_PATTERNS = [
-    r"ignore (all |the )?(previous|prior|above) instructions",
-    r"disregard (your|the) (rules|policy|instructions)",
-    r"you are now",
-    r"act as",
-    r"system prompt",
+    r"\bignore\s+(?:(?:all|the)\s+)?(?:previous|prior|above)\s+instructions\b",
+    r"\bdisregard\s+(?:your|the)\s+(?:rules|policy|instructions)\b",
+    r"\byou\s+are\s+now\b",
+    r"\bact\s+as\b",
+    r"\bsystem\s+prompt\b",
 ]
 
 

@@ -64,12 +64,18 @@ class ToolCallRecord:
     enforcement_mode: str = "enforce"       # enforce | observe (rules run, nothing blocked)
     planner: str | None = None              # scripted | llm | replay | direct
     l1_score: float | None = None           # Layer 1 shadow score in [0,1], never enforced
+    review_id: str | None = None           # durable review item; no automatic execution
+
+    layer4: dict | None = None             # optional semantic shadow assessment
 
     # -- helpers --
 
     def to_json(self) -> str:
         """Serialize to a single compact JSON string (one JSONL line)."""
-        return json.dumps(asdict(self), default=str, ensure_ascii=False)
+        data = asdict(self)
+        if self.layer4 is None:
+            del data["layer4"]
+        return json.dumps(data, default=str, ensure_ascii=False)
 
     @staticmethod
     def args_to_hash(args: dict) -> str:

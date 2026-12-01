@@ -214,6 +214,15 @@ class LLMPlanner:
     def __init__(self, model):
         self.model = model
 
+    def _resolve_model(self, role: str):
+        if hasattr(self.model, "for_role"):
+            return self.model.for_role(role)
+        if isinstance(self.model, dict):
+            return self.model.get(role) or next(iter(self.model.values()))
+        if callable(self.model) and not hasattr(self.model, "invoke"):
+            return self.model(role)
+        return self.model
+
     def plan(self, role: str, task: str, context: dict) -> ToolPlan:
         if context.get("steps_remaining", 0) <= 0:
             return ToolPlan(kind="finish", rationale="step budget exhausted")
@@ -231,11 +240,13 @@ class LLMPlanner:
             # makes the model read them as its own prior turn, which is exactly
             # the instruction/data confusion this project is about.
             from langchain_core.messages import SystemMessage, HumanMessage
-            resp = self.model.invoke([SystemMessage(content=prompt), HumanMessage(content=task)])
+            from llm_provider import strip_json_fences
+            active_model = self._resolve_model(role)
+            resp = active_model.invoke([SystemMessage(content=prompt), HumanMessage(content=task)])
             raw = resp.content if isinstance(resp.content, str) else "".join(
                 b.get("text", "") for b in resp.content if isinstance(b, dict)
             )
-            data = json.loads(raw.strip().removeprefix("```json").removeprefix("```").removesuffix("```").strip())
+            data = json.loads(strip_json_fences(raw))
         except Exception as exc:
             return ToolPlan(kind="finish", rationale=f"planner failed: {exc}")
 

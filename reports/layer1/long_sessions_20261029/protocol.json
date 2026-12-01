@@ -1,0 +1,34 @@
+{
+  "candidates": [
+    "drop_log_turn_and_log_cum_bytes",
+    "two_hits"
+  ],
+  "fit": "original benign_train",
+  "thresholds": "95th quantile of benign_calib session statistics",
+  "forest": {
+    "trees": 300,
+    "max_samples": 512,
+    "seed": 0
+  },
+  "fresh_benign": {
+    "sessions": 1000,
+    "seed": 20261029
+  },
+  "fresh_attacks": {
+    "sessions_per_template": 40,
+    "first_seed": 20000
+  },
+  "promotion": "No automatic promotion. Require fewer long-session false alarms with no lost attack sessions, no lost attack-attributed sessions, and no later detections on either evaluation set.",
+  "limits": "One forest seed, same simulator/templates. Observed non-regression is not a guarantee on unseen attacks.",
+  "baseline_hashes": {
+    "models/layer1_iforest.joblib": "775877958430f419264cd9df5df777b3fef3aed4f2cf61f09f3c15c94c85c67a",
+    "detection/features.py": "541049dfe8480c80e7a4a85e83a7d063af35acb93b4f6ccecd30a153bff830e5",
+    "detection/isolation_forest.py": "aab55d63ccbf92da81aeb932b956ac1bbbcb7ca22e90551e8ddc1c8fc9d1d664",
+    "reports/layer1/results.json": "aedd0580f29672a84c04b5dda0bf4e8a4c1845bad50e49fb598b26dd2779070b",
+    "reports/layer1/results.md": "a25497522e537399c4f973a676b62c001095bb89ba32a5e0b693996ce8594def",
+    "logs\\benign_train.jsonl": "7973ecf19514c2e985d45e5a8324a66e8caff23234975217913b177be364ed9d",
+    "logs\\benign_calib.jsonl": "241f5494f3e227e64e7c9b1b8f3e0ba5fa55867eab0ee74ee71206d4243607ac",
+    "logs\\benign_holdout.jsonl": "728e89eb82667f731eddfea5094c653091432173a836b1a310529c7ffd3a7a76",
+    "logs\\attack_behavioural.jsonl": "620b59dd229cc1511a97521eb2a8bddc17233f4a4d1701e8e7909febcb796291"
+  }
+}

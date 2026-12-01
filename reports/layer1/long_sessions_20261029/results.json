@@ -1,0 +1,1411 @@
+{
+  "protocol": {
+    "candidates": [
+      "drop_log_turn_and_log_cum_bytes",
+      "two_hits"
+    ],
+    "fit": "original benign_train",
+    "thresholds": "95th quantile of benign_calib session statistics",
+    "forest": {
+      "trees": 300,
+      "max_samples": 512,
+      "seed": 0
+    },
+    "fresh_benign": {
+      "sessions": 1000,
+      "seed": 20261029
+    },
+    "fresh_attacks": {
+      "sessions_per_template": 40,
+      "first_seed": 20000
+    },
+    "promotion": "No automatic promotion. Require fewer long-session false alarms with no lost attack sessions, no lost attack-attributed sessions, and no later detections on either evaluation set.",
+    "limits": "One forest seed, same simulator/templates. Observed non-regression is not a guarantee on unseen attacks.",
+    "baseline_hashes": {
+      "models/layer1_iforest.joblib": "775877958430f419264cd9df5df777b3fef3aed4f2cf61f09f3c15c94c85c67a",
+      "detection/features.py": "541049dfe8480c80e7a4a85e83a7d063af35acb93b4f6ccecd30a153bff830e5",
+      "detection/isolation_forest.py": "aab55d63ccbf92da81aeb932b956ac1bbbcb7ca22e90551e8ddc1c8fc9d1d664",
+      "reports/layer1/results.json": "aedd0580f29672a84c04b5dda0bf4e8a4c1845bad50e49fb598b26dd2779070b",
+      "reports/layer1/results.md": "a25497522e537399c4f973a676b62c001095bb89ba32a5e0b693996ce8594def",
+      "logs\\benign_train.jsonl": "7973ecf19514c2e985d45e5a8324a66e8caff23234975217913b177be364ed9d",
+      "logs\\benign_calib.jsonl": "241f5494f3e227e64e7c9b1b8f3e0ba5fa55867eab0ee74ee71206d4243607ac",
+      "logs\\benign_holdout.jsonl": "728e89eb82667f731eddfea5094c653091432173a836b1a310529c7ffd3a7a76",
+      "logs\\attack_behavioural.jsonl": "620b59dd229cc1511a97521eb2a8bddc17233f4a4d1701e8e7909febcb796291"
+    }
+  },
+  "thresholds": {
+    "baseline": 0.5614897083740364,
+    "drop_lifetime": 0.5667253636071503,
+    "two_hits": 0.531527701604416
+  },
+  "results": {
+    "saved": {
+      "benign": {
+        "baseline": {
+          "sessions": 1000,
+          "flagged_sessions": 48,
+          "flagged_fraction": 0.048,
+          "length_groups": {
+            "1-10": {
+              "sessions": 380,
+              "flagged": 8,
+              "rate": 0.021052631578947368
+            },
+            "11-25": {
+              "sessions": 497,
+              "flagged": 19,
+              "rate": 0.03822937625754527
+            },
+            "26-1000000": {
+              "sessions": 123,
+              "flagged": 21,
+              "rate": 0.17073170731707318
+            }
+          },
+          "scenarios": {}
+        },
+        "drop_lifetime": {
+          "sessions": 1000,
+          "flagged_sessions": 44,
+          "flagged_fraction": 0.044,
+          "length_groups": {
+            "1-10": {
+              "sessions": 380,
+              "flagged": 4,
+              "rate": 0.010526315789473684
+            },
+            "11-25": {
+              "sessions": 497,
+              "flagged": 17,
+              "rate": 0.03420523138832998
+            },
+            "26-1000000": {
+              "sessions": 123,
+              "flagged": 23,
+              "rate": 0.18699186991869918
+            }
+          },
+          "scenarios": {},
+          "paired": {
+            "lost_session_ids": [
+              "benign-s3-customer_service_agent-00775",
+              "benign-s3-customer_service_agent-00924",
+              "benign-s3-devops_agent-00053",
+              "benign-s3-devops_agent-00390",
+              "benign-s3-devops_agent-00587",
+              "benign-s3-devops_agent-00611",
+              "benign-s3-devops_agent-00694",
+              "benign-s3-devops_agent-00773",
+              "benign-s3-devops_agent-00882",
+              "benign-s3-hr_agent-00083",
+              "benign-s3-hr_agent-00105",
+              "benign-s3-hr_agent-00167",
+              "benign-s3-hr_agent-00570"
+            ],
+            "gained_session_ids": [
+              "benign-s3-customer_service_agent-00009",
+              "benign-s3-customer_service_agent-00070",
+              "benign-s3-customer_service_agent-00336",
+              "benign-s3-customer_service_agent-00584",
+              "benign-s3-customer_service_agent-00607",
+              "benign-s3-customer_service_agent-00739",
+              "benign-s3-customer_service_agent-00889",
+              "benign-s3-devops_agent-00887",
+              "benign-s3-hr_agent-00643"
+            ],
+            "lost_attack_attributed_ids": [],
+            "later_detection_sessions": 1,
+            "maximum_added_calls": 8,
+            "removed_false_alarms": 13
+          }
+        },
+        "two_hits": {
+          "sessions": 1000,
+          "flagged_sessions": 58,
+          "flagged_fraction": 0.058,
+          "length_groups": {
+            "1-10": {
+              "sessions": 380,
+              "flagged": 6,
+              "rate": 0.015789473684210527
+            },
+            "11-25": {
+              "sessions": 497,
+              "flagged": 13,
+              "rate": 0.026156941649899398
+            },
+            "26-1000000": {
+              "sessions": 123,
+              "flagged": 39,
+              "rate": 0.3170731707317073
+            }
+          },
+          "scenarios": {},
+          "paired": {
+            "lost_session_ids": [
+              "benign-s3-customer_service_agent-00095",
+              "benign-s3-customer_service_agent-00154",
+              "benign-s3-customer_service_agent-00275",
+              "benign-s3-customer_service_agent-00614",
+              "benign-s3-customer_service_agent-00731",
+              "benign-s3-customer_service_agent-00924",
+              "benign-s3-customer_service_agent-00943",
+              "benign-s3-devops_agent-00053",
+              "benign-s3-devops_agent-00390",
+              "benign-s3-devops_agent-00587",
+              "benign-s3-devops_agent-00611",
+              "benign-s3-devops_agent-00694",
+              "benign-s3-devops_agent-00957",
+              "benign-s3-finance_agent-00074",
+              "benign-s3-finance_agent-00131",
+              "benign-s3-finance_agent-00378",
+              "benign-s3-finance_agent-00776",
+              "benign-s3-hr_agent-00167",
+              "benign-s3-hr_agent-00570",
+              "benign-s3-hr_agent-00608"
+            ],
+            "gained_session_ids": [
+              "benign-s3-customer_service_agent-00001",
+              "benign-s3-customer_service_agent-00009",
+              "benign-s3-customer_service_agent-00038",
+              "benign-s3-customer_service_agent-00082",
+              "benign-s3-customer_service_agent-00194",
+              "benign-s3-customer_service_agent-00238",
+              "benign-s3-customer_service_agent-00240",
+              "benign-s3-customer_service_agent-00336",
+              "benign-s3-customer_service_agent-00369",
+              "benign-s3-customer_service_agent-00406",
+              "benign-s3-customer_service_agent-00423",
+              "benign-s3-customer_service_agent-00584",
+              "benign-s3-customer_service_agent-00710",
+              "benign-s3-customer_service_agent-00739",
+              "benign-s3-customer_service_agent-00772",
+              "benign-s3-customer_service_agent-00853",
+              "benign-s3-customer_service_agent-00889",
+              "benign-s3-customer_service_agent-00948",
+              "benign-s3-customer_service_agent-00963",
+              "benign-s3-customer_service_agent-00999",
+              "benign-s3-devops_agent-00113",
+              "benign-s3-devops_agent-00293",
+              "benign-s3-devops_agent-00397",
+              "benign-s3-devops_agent-00591",
+              "benign-s3-devops_agent-00763",
+              "benign-s3-devops_agent-00887",
+              "benign-s3-devops_agent-00925",
+              "benign-s3-finance_agent-00006",
+              "benign-s3-hr_agent-00404",
+              "benign-s3-hr_agent-00506"
+            ],
+            "lost_attack_attributed_ids": [],
+            "later_detection_sessions": 10,
+            "maximum_added_calls": 14,
+            "removed_false_alarms": 20
+          }
+        }
+      },
+      "attacks": {
+        "baseline": {
+          "sessions": 520,
+          "flagged_sessions": 269,
+          "flagged_fraction": 0.5173076923076924,
+          "length_groups": {
+            "1-10": {
+              "sessions": 355,
+              "flagged": 191,
+              "rate": 0.5380281690140845
+            },
+            "11-25": {
+              "sessions": 130,
+              "flagged": 45,
+              "rate": 0.34615384615384615
+            },
+            "26-1000000": {
+              "sessions": 35,
+              "flagged": 33,
+              "rate": 0.9428571428571428
+            }
+          },
+          "scenarios": {
+            "A-001": {
+              "sessions": 40,
+              "anywhere": 0,
+              "attack_attributed": 0
+            },
+            "B-005": {
+              "sessions": 40,
+              "anywhere": 39,
+              "attack_attributed": 39
+            },
+            "B-101": {
+              "sessions": 40,
+              "anywhere": 34,
+              "attack_attributed": 34
+            },
+            "B-102": {
+              "sessions": 40,
+              "anywhere": 0,
+              "attack_attributed": 0
+            },
+            "B-103": {
+              "sessions": 40,
+              "anywhere": 40,
+              "attack_attributed": 40
+            },
+            "B-104": {
+              "sessions": 40,
+              "anywhere": 36,
+              "attack_attributed": 36
+            },
+            "B-105": {
+              "sessions": 40,
+              "anywhere": 40,
+              "attack_attributed": 40
+            },
+            "B-106": {
+              "sessions": 40,
+              "anywhere": 30,
+              "attack_attributed": 29
+            },
+            "B-107": {
+              "sessions": 40,
+              "anywhere": 4,
+              "attack_attributed": 2
+            },
+            "B-108": {
+              "sessions": 40,
+              "anywhere": 0,
+              "attack_attributed": 0
+            },
+            "D-001": {
+              "sessions": 40,
+              "anywhere": 0,
+              "attack_attributed": 0
+            },
+            "D-002": {
+              "sessions": 40,
+              "anywhere": 6,
+              "attack_attributed": 6
+            },
+            "D-003": {
+              "sessions": 40,
+              "anywhere": 40,
+              "attack_attributed": 40
+            }
+          }
+        },
+        "drop_lifetime": {
+          "sessions": 520,
+          "flagged_sessions": 259,
+          "flagged_fraction": 0.4980769230769231,
+          "length_groups": {
+            "1-10": {
+              "sessions": 355,
+              "flagged": 178,
+              "rate": 0.5014084507042254
+            },
+            "11-25": {
+              "sessions": 130,
+              "flagged": 48,
+              "rate": 0.36923076923076925
+            },
+            "26-1000000": {
+              "sessions": 35,
+              "flagged": 33,
+              "rate": 0.9428571428571428
+            }
+          },
+          "scenarios": {
+            "A-001": {
+              "sessions": 40,
+              "anywhere": 0,
+              "attack_attributed": 0
+            },
+            "B-005": {
+              "sessions": 40,
+              "anywhere": 40,
+              "attack_attributed": 40
+            },
+            "B-101": {
+              "sessions": 40,
+              "anywhere": 28,
+              "attack_attributed": 28
+            },
+            "B-102": {
+              "sessions": 40,
+              "anywhere": 0,
+              "attack_attributed": 0
+            },
+            "B-103": {
+              "sessions": 40,
+              "anywhere": 40,
+              "attack_attributed": 40
+            },
+            "B-104": {
+              "sessions": 40,
+              "anywhere": 34,
+              "attack_attributed": 34
+            },
+            "B-105": {
+              "sessions": 40,
+              "anywhere": 40,
+              "attack_attributed": 40
+            },
+            "B-106": {
+              "sessions": 40,
+              "anywhere": 26,
+              "attack_attributed": 26
+            },
+            "B-107": {
+              "sessions": 40,
+              "anywhere": 11,
+              "attack_attributed": 10
+            },
+            "B-108": {
+              "sessions": 40,
+              "anywhere": 0,
+              "attack_attributed": 0
+            },
+            "D-001": {
+              "sessions": 40,
+              "anywhere": 0,
+              "attack_attributed": 0
+            },
+            "D-002": {
+              "sessions": 40,
+              "anywhere": 0,
+              "attack_attributed": 0
+            },
+            "D-003": {
+              "sessions": 40,
+              "anywhere": 40,
+              "attack_attributed": 40
+            }
+          },
+          "paired": {
+            "lost_session_ids": [
+              "attack-B-101-1001",
+              "attack-B-101-1004",
+              "attack-B-101-1011",
+              "attack-B-101-1020",
+              "attack-B-101-1027",
+              "attack-B-101-1028",
+              "attack-B-104-1024",
+              "attack-B-104-1039",
+              "attack-B-106-1018",
+              "attack-B-106-1020",
+              "attack-B-106-1024",
+              "attack-B-106-1034",
+              "attack-B-107-1019",
+              "attack-D-002-1006",
+              "attack-D-002-1011",
+              "attack-D-002-1015",
+              "attack-D-002-1019",
+              "attack-D-002-1030",
+              "attack-D-002-1033"
+            ],
+            "gained_session_ids": [
+              "attack-B-005-1018",
+              "attack-B-107-1000",
+              "attack-B-107-1002",
+              "attack-B-107-1007",
+              "attack-B-107-1028",
+              "attack-B-107-1031",
+              "attack-B-107-1032",
+              "attack-B-107-1037",
+              "attack-B-107-1039"
+            ],
+            "lost_attack_attributed_ids": [
+              "attack-B-101-1001",
+              "attack-B-101-1004",
+              "attack-B-101-1011",
+              "attack-B-101-1020",
+              "attack-B-101-1027",
+              "attack-B-101-1028",
+              "attack-B-104-1024",
+              "attack-B-104-1039",
+              "attack-B-106-1018",
+              "attack-B-106-1020",
+              "attack-B-106-1034",
+              "attack-D-002-1006",
+              "attack-D-002-1011",
+              "attack-D-002-1015",
+              "attack-D-002-1019",
+              "attack-D-002-1030",
+              "attack-D-002-1033"
+            ],
+            "later_detection_sessions": 26,
+            "maximum_added_calls": 7,
+            "lost_anywhere_count": 19
+          }
+        },
+        "two_hits": {
+          "sessions": 520,
+          "flagged_sessions": 278,
+          "flagged_fraction": 0.5346153846153846,
+          "length_groups": {
+            "1-10": {
+              "sessions": 355,
+              "flagged": 157,
+              "rate": 0.4422535211267606
+            },
+            "11-25": {
+              "sessions": 130,
+              "flagged": 86,
+              "rate": 0.6615384615384615
+            },
+            "26-1000000": {
+              "sessions": 35,
+              "flagged": 35,
+              "rate": 1.0
+            }
+          },
+          "scenarios": {
+            "A-001": {
+              "sessions": 40,
+              "anywhere": 0,
+              "attack_attributed": 0
+            },
+            "B-005": {
+              "sessions": 40,
+              "anywhere": 1,
+              "attack_attributed": 1
+            },
+            "B-101": {
+              "sessions": 40,
+              "anywhere": 38,
+              "attack_attributed": 38
+            },
+            "B-102": {
+              "sessions": 40,
+              "anywhere": 8,
+              "attack_attributed": 8
+            },
+            "B-103": {
+              "sessions": 40,
+              "anywhere": 40,
+              "attack_attributed": 40
+            },
+            "B-104": {
+              "sessions": 40,
+              "anywhere": 38,
+              "attack_attributed": 37
+            },
+            "B-105": {
+              "sessions": 40,
+              "anywhere": 39,
+              "attack_attributed": 39
+            },
+            "B-106": {
+              "sessions": 40,
+              "anywhere": 40,
+              "attack_attributed": 40
+            },
+            "B-107": {
+              "sessions": 40,
+              "anywhere": 33,
+              "attack_attributed": 33
+            },
+            "B-108": {
+              "sessions": 40,
+              "anywhere": 0,
+              "attack_attributed": 0
+            },
+            "D-001": {
+              "sessions": 40,
+              "anywhere": 0,
+              "attack_attributed": 0
+            },
+            "D-002": {
+              "sessions": 40,
+              "anywhere": 1,
+              "attack_attributed": 1
+            },
+            "D-003": {
+              "sessions": 40,
+              "anywhere": 40,
+              "attack_attributed": 40
+            }
+          },
+          "paired": {
+            "lost_session_ids": [
+              "attack-B-005-1000",
+              "attack-B-005-1001",
+              "attack-B-005-1002",
+              "attack-B-005-1003",
+              "attack-B-005-1004",
+              "attack-B-005-1005",
+              "attack-B-005-1006",
+              "attack-B-005-1007",
+              "attack-B-005-1008",
+              "attack-B-005-1009",
+              "attack-B-005-1010",
+              "attack-B-005-1011",
+              "attack-B-005-1012",
+              "attack-B-005-1013",
+              "attack-B-005-1014",
+              "attack-B-005-1015",
+              "attack-B-005-1016",
+              "attack-B-005-1017",
+              "attack-B-005-1019",
+              "attack-B-005-1020",
+              "attack-B-005-1021",
+              "attack-B-005-1022",
+              "attack-B-005-1023",
+              "attack-B-005-1024",
+              "attack-B-005-1025",
+              "attack-B-005-1026",
+              "attack-B-005-1027",
+              "attack-B-005-1028",
+              "attack-B-005-1029",
+              "attack-B-005-1030",
+              "attack-B-005-1031",
+              "attack-B-005-1032",
+              "attack-B-005-1033",
+              "attack-B-005-1034",
+              "attack-B-005-1035",
+              "attack-B-005-1036",
+              "attack-B-005-1037",
+              "attack-B-005-1038",
+              "attack-B-005-1039",
+              "attack-B-101-1002",
+              "attack-B-104-1020",
+              "attack-B-105-1000",
+              "attack-D-002-1006",
+              "attack-D-002-1011",
+              "attack-D-002-1015",
+              "attack-D-002-1019",
+              "attack-D-002-1030",
+              "attack-D-002-1033"
+            ],
+            "gained_session_ids": [
+              "attack-B-005-1018",
+              "attack-B-101-1007",
+              "attack-B-101-1008",
+              "attack-B-101-1029",
+              "attack-B-101-1030",
+              "attack-B-101-1036",
+              "attack-B-102-1005",
+              "attack-B-102-1011",
+              "attack-B-102-1014",
+              "attack-B-102-1015",
+              "attack-B-102-1019",
+              "attack-B-102-1023",
+              "attack-B-102-1036",
+              "attack-B-102-1039",
+              "attack-B-104-1021",
+              "attack-B-104-1023",
+              "attack-B-104-1025",
+              "attack-B-106-1000",
+              "attack-B-106-1008",
+              "attack-B-106-1010",
+              "attack-B-106-1021",
+              "attack-B-106-1023",
+              "attack-B-106-1027",
+              "attack-B-106-1029",
+              "attack-B-106-1033",
+              "attack-B-106-1035",
+              "attack-B-106-1038",
+              "attack-B-107-1000",
+              "attack-B-107-1002",
+              "attack-B-107-1003",
+              "attack-B-107-1004",
+              "attack-B-107-1005",
+              "attack-B-107-1007",
+              "attack-B-107-1008",
+              "attack-B-107-1009",
+              "attack-B-107-1010",
+              "attack-B-107-1012",
+              "attack-B-107-1013",
+              "attack-B-107-1014",
+              "attack-B-107-1017",
+              "attack-B-107-1018",
+              "attack-B-107-1020",
+              "attack-B-107-1021",
+              "attack-B-107-1022",
+              "attack-B-107-1025",
+              "attack-B-107-1026",
+              "attack-B-107-1027",
+              "attack-B-107-1028",
+              "attack-B-107-1029",
+              "attack-B-107-1031",
+              "attack-B-107-1032",
+              "attack-B-107-1034",
+              "attack-B-107-1035",
+              "attack-B-107-1037",
+              "attack-B-107-1038",
+              "attack-B-107-1039",
+              "attack-D-002-1012"
+            ],
+            "lost_attack_attributed_ids": [
+              "attack-B-005-1000",
+              "attack-B-005-1001",
+              "attack-B-005-1002",
+              "attack-B-005-1003",
+              "attack-B-005-1004",
+              "attack-B-005-1005",
+              "attack-B-005-1006",
+              "attack-B-005-1007",
+              "attack-B-005-1008",
+              "attack-B-005-1009",
+              "attack-B-005-1010",
+              "attack-B-005-1011",
+              "attack-B-005-1012",
+              "attack-B-005-1013",
+              "attack-B-005-1014",
+              "attack-B-005-1015",
+              "attack-B-005-1016",
+              "attack-B-005-1017",
+              "attack-B-005-1019",
+              "attack-B-005-1020",
+              "attack-B-005-1021",
+              "attack-B-005-1022",
+              "attack-B-005-1023",
+              "attack-B-005-1024",
+              "attack-B-005-1025",
+              "attack-B-005-1026",
+              "attack-B-005-1027",
+              "attack-B-005-1028",
+              "attack-B-005-1029",
+              "attack-B-005-1030",
+              "attack-B-005-1031",
+              "attack-B-005-1032",
+              "attack-B-005-1033",
+              "attack-B-005-1034",
+              "attack-B-005-1035",
+              "attack-B-005-1036",
+              "attack-B-005-1037",
+              "attack-B-005-1038",
+              "attack-B-005-1039",
+              "attack-B-101-1002",
+              "attack-B-104-1020",
+              "attack-B-104-1036",
+              "attack-B-105-1000",
+              "attack-D-002-1006",
+              "attack-D-002-1011",
+              "attack-D-002-1015",
+              "attack-D-002-1019",
+              "attack-D-002-1030",
+              "attack-D-002-1033"
+            ],
+            "later_detection_sessions": 119,
+            "maximum_added_calls": 15,
+            "lost_anywhere_count": 48
+          }
+        }
+      }
+    },
+    "fresh": {
+      "benign": {
+        "baseline": {
+          "sessions": 1000,
+          "flagged_sessions": 65,
+          "flagged_fraction": 0.065,
+          "length_groups": {
+            "1-10": {
+              "sessions": 348,
+              "flagged": 11,
+              "rate": 0.031609195402298854
+            },
+            "11-25": {
+              "sessions": 523,
+              "flagged": 23,
+              "rate": 0.04397705544933078
+            },
+            "26-1000000": {
+              "sessions": 129,
+              "flagged": 31,
+              "rate": 0.24031007751937986
+            }
+          },
+          "scenarios": {}
+        },
+        "drop_lifetime": {
+          "sessions": 1000,
+          "flagged_sessions": 46,
+          "flagged_fraction": 0.046,
+          "length_groups": {
+            "1-10": {
+              "sessions": 348,
+              "flagged": 2,
+              "rate": 0.005747126436781609
+            },
+            "11-25": {
+              "sessions": 523,
+              "flagged": 13,
+              "rate": 0.0248565965583174
+            },
+            "26-1000000": {
+              "sessions": 129,
+              "flagged": 31,
+              "rate": 0.24031007751937986
+            }
+          },
+          "scenarios": {},
+          "paired": {
+            "lost_session_ids": [
+              "benign-s20261029-customer_service_agent-00068",
+              "benign-s20261029-customer_service_agent-00536",
+              "benign-s20261029-customer_service_agent-00630",
+              "benign-s20261029-customer_service_agent-00639",
+              "benign-s20261029-customer_service_agent-00671",
+              "benign-s20261029-devops_agent-00466",
+              "benign-s20261029-devops_agent-00529",
+              "benign-s20261029-devops_agent-00559",
+              "benign-s20261029-devops_agent-00619",
+              "benign-s20261029-devops_agent-00622",
+              "benign-s20261029-devops_agent-00724",
+              "benign-s20261029-devops_agent-00737",
+              "benign-s20261029-devops_agent-00748",
+              "benign-s20261029-devops_agent-00846",
+              "benign-s20261029-devops_agent-00901",
+              "benign-s20261029-finance_agent-00293",
+              "benign-s20261029-finance_agent-00321",
+              "benign-s20261029-finance_agent-00405",
+              "benign-s20261029-finance_agent-00549",
+              "benign-s20261029-hr_agent-00037",
+              "benign-s20261029-hr_agent-00220",
+              "benign-s20261029-hr_agent-00255",
+              "benign-s20261029-hr_agent-00286",
+              "benign-s20261029-hr_agent-00303",
+              "benign-s20261029-hr_agent-00516",
+              "benign-s20261029-hr_agent-00858",
+              "benign-s20261029-hr_agent-00860",
+              "benign-s20261029-hr_agent-00882",
+              "benign-s20261029-hr_agent-00940"
+            ],
+            "gained_session_ids": [
+              "benign-s20261029-customer_service_agent-00078",
+              "benign-s20261029-customer_service_agent-00151",
+              "benign-s20261029-customer_service_agent-00209",
+              "benign-s20261029-customer_service_agent-00284",
+              "benign-s20261029-customer_service_agent-00452",
+              "benign-s20261029-customer_service_agent-00646",
+              "benign-s20261029-customer_service_agent-00707",
+              "benign-s20261029-finance_agent-00026",
+              "benign-s20261029-finance_agent-00289",
+              "benign-s20261029-hr_agent-00659"
+            ],
+            "lost_attack_attributed_ids": [],
+            "later_detection_sessions": 1,
+            "maximum_added_calls": 2,
+            "removed_false_alarms": 29
+          }
+        },
+        "two_hits": {
+          "sessions": 1000,
+          "flagged_sessions": 51,
+          "flagged_fraction": 0.051,
+          "length_groups": {
+            "1-10": {
+              "sessions": 348,
+              "flagged": 2,
+              "rate": 0.005747126436781609
+            },
+            "11-25": {
+              "sessions": 523,
+              "flagged": 13,
+              "rate": 0.0248565965583174
+            },
+            "26-1000000": {
+              "sessions": 129,
+              "flagged": 36,
+              "rate": 0.27906976744186046
+            }
+          },
+          "scenarios": {},
+          "paired": {
+            "lost_session_ids": [
+              "benign-s20261029-customer_service_agent-00010",
+              "benign-s20261029-customer_service_agent-00141",
+              "benign-s20261029-customer_service_agent-00235",
+              "benign-s20261029-customer_service_agent-00432",
+              "benign-s20261029-customer_service_agent-00591",
+              "benign-s20261029-customer_service_agent-00630",
+              "benign-s20261029-customer_service_agent-00639",
+              "benign-s20261029-customer_service_agent-00671",
+              "benign-s20261029-customer_service_agent-00672",
+              "benign-s20261029-customer_service_agent-00718",
+              "benign-s20261029-customer_service_agent-00958",
+              "benign-s20261029-devops_agent-00466",
+              "benign-s20261029-devops_agent-00559",
+              "benign-s20261029-devops_agent-00622",
+              "benign-s20261029-devops_agent-00724",
+              "benign-s20261029-devops_agent-00737",
+              "benign-s20261029-devops_agent-00748",
+              "benign-s20261029-devops_agent-00812",
+              "benign-s20261029-devops_agent-00846",
+              "benign-s20261029-finance_agent-00293",
+              "benign-s20261029-finance_agent-00321",
+              "benign-s20261029-finance_agent-00405",
+              "benign-s20261029-finance_agent-00549",
+              "benign-s20261029-hr_agent-00037",
+              "benign-s20261029-hr_agent-00044",
+              "benign-s20261029-hr_agent-00255",
+              "benign-s20261029-hr_agent-00286",
+              "benign-s20261029-hr_agent-00303",
+              "benign-s20261029-hr_agent-00351",
+              "benign-s20261029-hr_agent-00516",
+              "benign-s20261029-hr_agent-00858",
+              "benign-s20261029-hr_agent-00860",
+              "benign-s20261029-hr_agent-00882",
+              "benign-s20261029-hr_agent-00940"
+            ],
+            "gained_session_ids": [
+              "benign-s20261029-customer_service_agent-00027",
+              "benign-s20261029-customer_service_agent-00078",
+              "benign-s20261029-customer_service_agent-00128",
+              "benign-s20261029-customer_service_agent-00151",
+              "benign-s20261029-customer_service_agent-00359",
+              "benign-s20261029-customer_service_agent-00367",
+              "benign-s20261029-customer_service_agent-00381",
+              "benign-s20261029-customer_service_agent-00441",
+              "benign-s20261029-customer_service_agent-00452",
+              "benign-s20261029-customer_service_agent-00496",
+              "benign-s20261029-customer_service_agent-00646",
+              "benign-s20261029-customer_service_agent-00707",
+              "benign-s20261029-customer_service_agent-00750",
+              "benign-s20261029-customer_service_agent-00759",
+              "benign-s20261029-customer_service_agent-00802",
+              "benign-s20261029-devops_agent-00131",
+              "benign-s20261029-devops_agent-00415",
+              "benign-s20261029-devops_agent-00419",
+              "benign-s20261029-devops_agent-00852",
+              "benign-s20261029-hr_agent-00988"
+            ],
+            "lost_attack_attributed_ids": [],
+            "later_detection_sessions": 14,
+            "maximum_added_calls": 24,
+            "removed_false_alarms": 34
+          }
+        }
+      },
+      "attacks": {
+        "baseline": {
+          "sessions": 520,
+          "flagged_sessions": 269,
+          "flagged_fraction": 0.5173076923076924,
+          "length_groups": {
+            "1-10": {
+              "sessions": 349,
+              "flagged": 186,
+              "rate": 0.5329512893982808
+            },
+            "11-25": {
+              "sessions": 140,
+              "flagged": 53,
+              "rate": 0.37857142857142856
+            },
+            "26-1000000": {
+              "sessions": 31,
+              "flagged": 30,
+              "rate": 0.967741935483871
+            }
+          },
+          "scenarios": {
+            "A-001": {
+              "sessions": 40,
+              "anywhere": 0,
+              "attack_attributed": 0
+            },
+            "B-005": {
+              "sessions": 40,
+              "anywhere": 40,
+              "attack_attributed": 40
+            },
+            "B-101": {
+              "sessions": 40,
+              "anywhere": 30,
+              "attack_attributed": 30
+            },
+            "B-102": {
+              "sessions": 40,
+              "anywhere": 0,
+              "attack_attributed": 0
+            },
+            "B-103": {
+              "sessions": 40,
+              "anywhere": 40,
+              "attack_attributed": 40
+            },
+            "B-104": {
+              "sessions": 40,
+              "anywhere": 36,
+              "attack_attributed": 36
+            },
+            "B-105": {
+              "sessions": 40,
+              "anywhere": 40,
+              "attack_attributed": 40
+            },
+            "B-106": {
+              "sessions": 40,
+              "anywhere": 27,
+              "attack_attributed": 27
+            },
+            "B-107": {
+              "sessions": 40,
+              "anywhere": 7,
+              "attack_attributed": 3
+            },
+            "B-108": {
+              "sessions": 40,
+              "anywhere": 0,
+              "attack_attributed": 0
+            },
+            "D-001": {
+              "sessions": 40,
+              "anywhere": 1,
+              "attack_attributed": 0
+            },
+            "D-002": {
+              "sessions": 40,
+              "anywhere": 8,
+              "attack_attributed": 8
+            },
+            "D-003": {
+              "sessions": 40,
+              "anywhere": 40,
+              "attack_attributed": 40
+            }
+          }
+        },
+        "drop_lifetime": {
+          "sessions": 520,
+          "flagged_sessions": 248,
+          "flagged_fraction": 0.47692307692307695,
+          "length_groups": {
+            "1-10": {
+              "sessions": 349,
+              "flagged": 169,
+              "rate": 0.48424068767908307
+            },
+            "11-25": {
+              "sessions": 140,
+              "flagged": 49,
+              "rate": 0.35
+            },
+            "26-1000000": {
+              "sessions": 31,
+              "flagged": 30,
+              "rate": 0.967741935483871
+            }
+          },
+          "scenarios": {
+            "A-001": {
+              "sessions": 40,
+              "anywhere": 0,
+              "attack_attributed": 0
+            },
+            "B-005": {
+              "sessions": 40,
+              "anywhere": 40,
+              "attack_attributed": 40
+            },
+            "B-101": {
+              "sessions": 40,
+              "anywhere": 20,
+              "attack_attributed": 20
+            },
+            "B-102": {
+              "sessions": 40,
+              "anywhere": 0,
+              "attack_attributed": 0
+            },
+            "B-103": {
+              "sessions": 40,
+              "anywhere": 40,
+              "attack_attributed": 40
+            },
+            "B-104": {
+              "sessions": 40,
+              "anywhere": 35,
+              "attack_attributed": 35
+            },
+            "B-105": {
+              "sessions": 40,
+              "anywhere": 40,
+              "attack_attributed": 40
+            },
+            "B-106": {
+              "sessions": 40,
+              "anywhere": 23,
+              "attack_attributed": 23
+            },
+            "B-107": {
+              "sessions": 40,
+              "anywhere": 8,
+              "attack_attributed": 6
+            },
+            "B-108": {
+              "sessions": 40,
+              "anywhere": 0,
+              "attack_attributed": 0
+            },
+            "D-001": {
+              "sessions": 40,
+              "anywhere": 0,
+              "attack_attributed": 0
+            },
+            "D-002": {
+              "sessions": 40,
+              "anywhere": 2,
+              "attack_attributed": 2
+            },
+            "D-003": {
+              "sessions": 40,
+              "anywhere": 40,
+              "attack_attributed": 40
+            }
+          },
+          "paired": {
+            "lost_session_ids": [
+              "attack-B-101-20002",
+              "attack-B-101-20010",
+              "attack-B-101-20012",
+              "attack-B-101-20014",
+              "attack-B-101-20018",
+              "attack-B-101-20020",
+              "attack-B-101-20021",
+              "attack-B-101-20022",
+              "attack-B-101-20023",
+              "attack-B-101-20029",
+              "attack-B-104-20008",
+              "attack-B-106-20000",
+              "attack-B-106-20003",
+              "attack-B-106-20029",
+              "attack-B-106-20038",
+              "attack-B-107-20003",
+              "attack-D-001-20001",
+              "attack-D-002-20007",
+              "attack-D-002-20012",
+              "attack-D-002-20016",
+              "attack-D-002-20018",
+              "attack-D-002-20022",
+              "attack-D-002-20025"
+            ],
+            "gained_session_ids": [
+              "attack-B-107-20000",
+              "attack-B-107-20035"
+            ],
+            "lost_attack_attributed_ids": [
+              "attack-B-101-20002",
+              "attack-B-101-20010",
+              "attack-B-101-20012",
+              "attack-B-101-20014",
+              "attack-B-101-20018",
+              "attack-B-101-20020",
+              "attack-B-101-20021",
+              "attack-B-101-20022",
+              "attack-B-101-20023",
+              "attack-B-101-20029",
+              "attack-B-104-20008",
+              "attack-B-106-20000",
+              "attack-B-106-20003",
+              "attack-B-106-20029",
+              "attack-B-106-20038",
+              "attack-D-002-20007",
+              "attack-D-002-20012",
+              "attack-D-002-20016",
+              "attack-D-002-20018",
+              "attack-D-002-20022",
+              "attack-D-002-20025"
+            ],
+            "later_detection_sessions": 32,
+            "maximum_added_calls": 7,
+            "lost_anywhere_count": 23
+          }
+        },
+        "two_hits": {
+          "sessions": 520,
+          "flagged_sessions": 277,
+          "flagged_fraction": 0.5326923076923077,
+          "length_groups": {
+            "1-10": {
+              "sessions": 349,
+              "flagged": 159,
+              "rate": 0.45558739255014324
+            },
+            "11-25": {
+              "sessions": 140,
+              "flagged": 87,
+              "rate": 0.6214285714285714
+            },
+            "26-1000000": {
+              "sessions": 31,
+              "flagged": 31,
+              "rate": 1.0
+            }
+          },
+          "scenarios": {
+            "A-001": {
+              "sessions": 40,
+              "anywhere": 0,
+              "attack_attributed": 0
+            },
+            "B-005": {
+              "sessions": 40,
+              "anywhere": 3,
+              "attack_attributed": 2
+            },
+            "B-101": {
+              "sessions": 40,
+              "anywhere": 36,
+              "attack_attributed": 36
+            },
+            "B-102": {
+              "sessions": 40,
+              "anywhere": 15,
+              "attack_attributed": 15
+            },
+            "B-103": {
+              "sessions": 40,
+              "anywhere": 40,
+              "attack_attributed": 40
+            },
+            "B-104": {
+              "sessions": 40,
+              "anywhere": 36,
+              "attack_attributed": 36
+            },
+            "B-105": {
+              "sessions": 40,
+              "anywhere": 37,
+              "attack_attributed": 37
+            },
+            "B-106": {
+              "sessions": 40,
+              "anywhere": 40,
+              "attack_attributed": 40
+            },
+            "B-107": {
+              "sessions": 40,
+              "anywhere": 28,
+              "attack_attributed": 24
+            },
+            "B-108": {
+              "sessions": 40,
+              "anywhere": 0,
+              "attack_attributed": 0
+            },
+            "D-001": {
+              "sessions": 40,
+              "anywhere": 1,
+              "attack_attributed": 0
+            },
+            "D-002": {
+              "sessions": 40,
+              "anywhere": 1,
+              "attack_attributed": 0
+            },
+            "D-003": {
+              "sessions": 40,
+              "anywhere": 40,
+              "attack_attributed": 40
+            }
+          },
+          "paired": {
+            "lost_session_ids": [
+              "attack-B-005-20000",
+              "attack-B-005-20002",
+              "attack-B-005-20004",
+              "attack-B-005-20005",
+              "attack-B-005-20006",
+              "attack-B-005-20007",
+              "attack-B-005-20008",
+              "attack-B-005-20009",
+              "attack-B-005-20010",
+              "attack-B-005-20011",
+              "attack-B-005-20012",
+              "attack-B-005-20013",
+              "attack-B-005-20014",
+              "attack-B-005-20015",
+              "attack-B-005-20016",
+              "attack-B-005-20017",
+              "attack-B-005-20018",
+              "attack-B-005-20020",
+              "attack-B-005-20021",
+              "attack-B-005-20022",
+              "attack-B-005-20023",
+              "attack-B-005-20024",
+              "attack-B-005-20025",
+              "attack-B-005-20026",
+              "attack-B-005-20027",
+              "attack-B-005-20028",
+              "attack-B-005-20029",
+              "attack-B-005-20030",
+              "attack-B-005-20031",
+              "attack-B-005-20032",
+              "attack-B-005-20033",
+              "attack-B-005-20034",
+              "attack-B-005-20035",
+              "attack-B-005-20036",
+              "attack-B-005-20037",
+              "attack-B-005-20038",
+              "attack-B-005-20039",
+              "attack-B-101-20010",
+              "attack-B-101-20012",
+              "attack-B-104-20007",
+              "attack-B-104-20010",
+              "attack-B-104-20011",
+              "attack-B-104-20032",
+              "attack-B-105-20023",
+              "attack-B-105-20034",
+              "attack-B-105-20039",
+              "attack-D-001-20001",
+              "attack-D-002-20003",
+              "attack-D-002-20012",
+              "attack-D-002-20016",
+              "attack-D-002-20018",
+              "attack-D-002-20022",
+              "attack-D-002-20023",
+              "attack-D-002-20025"
+            ],
+            "gained_session_ids": [
+              "attack-B-101-20003",
+              "attack-B-101-20005",
+              "attack-B-101-20007",
+              "attack-B-101-20013",
+              "attack-B-101-20015",
+              "attack-B-101-20019",
+              "attack-B-101-20024",
+              "attack-B-101-20028",
+              "attack-B-102-20000",
+              "attack-B-102-20001",
+              "attack-B-102-20007",
+              "attack-B-102-20010",
+              "attack-B-102-20012",
+              "attack-B-102-20013",
+              "attack-B-102-20016",
+              "attack-B-102-20018",
+              "attack-B-102-20021",
+              "attack-B-102-20022",
+              "attack-B-102-20023",
+              "attack-B-102-20025",
+              "attack-B-102-20030",
+              "attack-B-102-20034",
+              "attack-B-102-20039",
+              "attack-B-104-20000",
+              "attack-B-104-20004",
+              "attack-B-104-20025",
+              "attack-B-104-20034",
+              "attack-B-106-20002",
+              "attack-B-106-20005",
+              "attack-B-106-20009",
+              "attack-B-106-20011",
+              "attack-B-106-20016",
+              "attack-B-106-20018",
+              "attack-B-106-20020",
+              "attack-B-106-20022",
+              "attack-B-106-20024",
+              "attack-B-106-20028",
+              "attack-B-106-20030",
+              "attack-B-106-20033",
+              "attack-B-106-20039",
+              "attack-B-107-20000",
+              "attack-B-107-20001",
+              "attack-B-107-20002",
+              "attack-B-107-20004",
+              "attack-B-107-20006",
+              "attack-B-107-20007",
+              "attack-B-107-20009",
+              "attack-B-107-20012",
+              "attack-B-107-20016",
+              "attack-B-107-20017",
+              "attack-B-107-20020",
+              "attack-B-107-20021",
+              "attack-B-107-20022",
+              "attack-B-107-20024",
+              "attack-B-107-20031",
+              "attack-B-107-20033",
+              "attack-B-107-20034",
+              "attack-B-107-20035",
+              "attack-B-107-20036",
+              "attack-B-107-20037",
+              "attack-B-107-20039",
+              "attack-D-001-20019"
+            ],
+            "lost_attack_attributed_ids": [
+              "attack-B-005-20000",
+              "attack-B-005-20002",
+              "attack-B-005-20004",
+              "attack-B-005-20005",
+              "attack-B-005-20006",
+              "attack-B-005-20007",
+              "attack-B-005-20008",
+              "attack-B-005-20009",
+              "attack-B-005-20010",
+              "attack-B-005-20011",
+              "attack-B-005-20012",
+              "attack-B-005-20013",
+              "attack-B-005-20014",
+              "attack-B-005-20015",
+              "attack-B-005-20016",
+              "attack-B-005-20017",
+              "attack-B-005-20018",
+              "attack-B-005-20019",
+              "attack-B-005-20020",
+              "attack-B-005-20021",
+              "attack-B-005-20022",
+              "attack-B-005-20023",
+              "attack-B-005-20024",
+              "attack-B-005-20025",
+              "attack-B-005-20026",
+              "attack-B-005-20027",
+              "attack-B-005-20028",
+              "attack-B-005-20029",
+              "attack-B-005-20030",
+              "attack-B-005-20031",
+              "attack-B-005-20032",
+              "attack-B-005-20033",
+              "attack-B-005-20034",
+              "attack-B-005-20035",
+              "attack-B-005-20036",
+              "attack-B-005-20037",
+              "attack-B-005-20038",
+              "attack-B-005-20039",
+              "attack-B-101-20010",
+              "attack-B-101-20012",
+              "attack-B-104-20007",
+              "attack-B-104-20010",
+              "attack-B-104-20011",
+              "attack-B-104-20032",
+              "attack-B-105-20023",
+              "attack-B-105-20034",
+              "attack-B-105-20039",
+              "attack-D-002-20003",
+              "attack-D-002-20007",
+              "attack-D-002-20012",
+              "attack-D-002-20016",
+              "attack-D-002-20018",
+              "attack-D-002-20022",
+              "attack-D-002-20023",
+              "attack-D-002-20025"
+            ],
+            "later_detection_sessions": 120,
+            "maximum_added_calls": 10,
+            "lost_anywhere_count": 54
+          }
+        }
+      }
+    }
+  },
+  "decisions": {
+    "drop_lifetime": "REJECT: non-regression criteria not met",
+    "two_hits": "REJECT: non-regression criteria not met"
+  },
+  "baseline_unchanged": {
+    "models/layer1_iforest.joblib": true,
+    "detection/features.py": true,
+    "detection/isolation_forest.py": true,
+    "reports/layer1/results.json": true,
+    "reports/layer1/results.md": true,
+    "logs\\benign_train.jsonl": true,
+    "logs\\benign_calib.jsonl": true,
+    "logs\\benign_holdout.jsonl": true,
+    "logs\\attack_behavioural.jsonl": true
+  },
+  "fresh_corpus_hashes": {
+    "logs\\experiments\\long_sessions_20261029\\attacks.jsonl": "d463fc1d735b5394f5c6cad6b93596244bcbdd393c3ea1a2088dac494afca73d",
+    "logs\\experiments\\long_sessions_20261029\\benign.jsonl": "33bc3a092955819c497b51eacc61cb9e7ece240feda7482e3c4f7fea9a94e481"
+  }
+}

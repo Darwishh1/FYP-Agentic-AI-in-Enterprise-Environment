@@ -27,16 +27,20 @@ WHAT IS WRITTEN per event (content is reduced to its length, never stored)
   text_len     length of the free-text content field
   is_attack    event id listed in the answer key
   scenario     1/2/3 for insiders' events, blank otherwise
-A second file <out>.ldap.csv maps user -> role (latest LDAP snapshot) and
-functional_unit, and <out>.insiders.csv lists the r4.2 insiders.
+The <out>.ldap.csv sidecar retains every dated LDAP snapshot. Evaluation uses
+only snapshots effective on or before the event date. <out>.insiders.csv lists
+the r4.2 insiders, and <out>.meta.json records successful preparation and label
+coverage. Partial outputs are never published as completed datasets.
 """
 from __future__ import annotations
 
 import argparse
+import bz2
 import csv
 import gzip
 import hashlib
 import io
+import json
 import os
 import sys
 import tarfile
@@ -46,7 +50,7 @@ from datetime import datetime
 EVENT_FILES = ("logon.csv", "device.csv", "file.csv", "email.csv", "http.csv")
 INTERNAL_DOMAIN = "dtaa.com"
 OUT_COLS = ["session", "user", "date", "secs", "hour", "tool", "target",
-            "nbytes", "nrows", "text_len", "is_attack", "scenario"]
+            "nbytes", "nrows", "text_len", "is_attack", "scenario", "attack_owner"]
 
 
 # --------------------------------------------------------------------------- io
@@ -59,7 +63,8 @@ def _iter_members(src):
                 with open(p, "r", encoding="utf-8", errors="replace", newline="") as fh:
                     yield p.replace("\\", "/"), fh
         return
-    with tarfile.open(src, mode="r|*") as tf:            # streaming: no seeks, no extract
+    opener = bz2.open if str(src).endswith(".bz2") else open
+    with opener(src, "rb") as archive, tarfile.open(fileobj=archive, mode="r|*") as tf:
         for m in tf:
             if not m.isfile():
                 continue
@@ -98,7 +103,7 @@ def _keep_day(user: str, day: str, keep: float) -> bool:
 
 
 # ---------------------------------------------------------------------- answers
-def load_answers(src: str, dataset: str = "4.2"):
+def load_answers(src: str, dataset: str = "4.2", *, owners: dict | None = None):
     """-> (malicious event ids, malicious (user, day) set, insiders rows, id->scenario)."""
     insiders, details = [], {}
     for name, fh in _iter_members(src):
@@ -121,6 +126,8 @@ def load_answers(src: str, dataset: str = "4.2"):
                 continue
             ids.add(f[1])
             scen[f[1]] = str(row["scenario"]).strip()
+            if owners is not None:
+                owners[f[1]] = row["user"].strip()
             try:
                 days.add((f[3].strip(), _parse_date(f[2]).strftime("%Y-%m-%d")))
             except ValueError:
@@ -129,7 +136,9 @@ def load_answers(src: str, dataset: str = "4.2"):
         raise SystemExit(f"No r{dataset} rows in insiders.csv under {src}")
     missing = set(wanted) - set(details)
     if missing:
-        print(f"  warning: {len(missing)} detail files listed in insiders.csv not found", file=sys.stderr)
+        raise ValueError(f"Missing answer-key detail files: {sorted(missing)}")
+    if not ids:
+        raise ValueError("The answer key contains no malicious event IDs.")
     return ids, days, insiders, scen
 
 
@@ -202,16 +211,21 @@ def _chain(first, rest):
 
 
 def prepare(data: str, answers: str, out: str, keep: float = 1 / 12, dataset: str = "4.2") -> dict:
+    if not 0 <= keep <= 1:
+        raise ValueError("keep must be between 0 and 1.")
     t0 = time.time()
-    mal_ids, mal_days, insiders, scen = load_answers(answers, dataset)
+    owners = {}
+    mal_ids, mal_days, insiders, scen = load_answers(answers, dataset, owners=owners)
     print(f"answer key: {len(insiders)} insiders, {len(mal_ids)} malicious events, "
           f"{len(mal_days)} malicious user-days")
     os.makedirs(os.path.dirname(out) or ".", exist_ok=True)
     ldap: dict = {}
     counts = {"read": 0, "kept": 0, "attack_kept": 0}
     found = set()
+    matched_ids = set()
     keep_cache: dict = {}
-    with gzip.open(out, "wt", newline="", compresslevel=6) as gz:
+    partial = out + ".partial"
+    with gzip.open(partial, "wt", encoding="utf-8", newline="", compresslevel=6) as gz:
         w = csv.writer(gz)
         w.writerow(OUT_COLS)
         for name, fh in _iter_members(data):
@@ -221,9 +235,9 @@ def prepare(data: str, answers: str, out: str, keep: float = 1 / 12, dataset: st
                     row = {k.strip().lower(): (v or "").strip() for k, v in row.items() if k}
                     snap = base[:-4]
                     uid = row.get("user_id")
-                    if uid and (uid not in ldap or snap >= ldap[uid][0]):
-                        ldap[uid] = (snap, row.get("role", ""), row.get("functional_unit", ""),
-                                     row.get("department", ""))
+                    if uid:
+                        ldap[(uid, snap)] = (row.get("role", ""), row.get("functional_unit", ""),
+                                             row.get("department", ""))
                 continue
             if base not in EVENT_FILES:
                 continue
@@ -231,6 +245,8 @@ def prepare(data: str, answers: str, out: str, keep: float = 1 / 12, dataset: st
             t1, n_read, n_kept = time.time(), 0, 0
             for f in _rows(base, fh):
                 n_read += 1
+                if n_read % 1_000_000 == 0:
+                    print(f"  {base}: {n_read:,} rows read", flush=True)
                 user = f.get("user", "").strip()
                 ds = f.get("date", "").strip()
                 if len(ds) != 19:                           # MM/DD/YYYY HH:MM:SS
@@ -251,29 +267,42 @@ def prepare(data: str, answers: str, out: str, keep: float = 1 / 12, dataset: st
                 tool, target, nb, nr, tl = _event_fields(base, f)
                 w.writerow([f"{user}|{day}", user, day,
                             dt.hour * 3600 + dt.minute * 60 + dt.second, dt.hour,
-                            tool, target, nb, nr, tl, int(attack), scen.get(eid, "")])
+                            tool, target, nb, nr, tl, int(attack), scen.get(eid, ""),
+                            owners.get(eid, "")])
                 n_kept += 1
                 counts["attack_kept"] += attack
+                if attack:
+                    matched_ids.add(eid)
             counts["read"] += n_read
             counts["kept"] += n_kept
             print(f"  {base:<11} read {n_read:>11,}  kept {n_kept:>10,}  ({time.time() - t1:,.0f}s)", flush=True)
     missing = set(EVENT_FILES) - found
     if missing:
         raise SystemExit(f"event files not found in {data}: {sorted(missing)}")
-    with open(out + ".ldap.csv", "w", newline="") as fh:
+    unmatched = mal_ids - matched_ids
+    if unmatched:
+        raise ValueError(f"{len(unmatched)} answer-key events were not found; refusing incomplete labels.")
+    if not ldap:
+        raise ValueError("No LDAP snapshots found; refusing an unconditioned role evaluation.")
+    with open(out + ".ldap.csv.partial", "w", encoding="utf-8", newline="") as fh:
         w = csv.writer(fh)
         w.writerow(["user", "snapshot", "role", "functional_unit", "department"])
-        for uid, v in sorted(ldap.items()):
-            w.writerow([uid, *v])
-    with open(out + ".insiders.csv", "w", newline="") as fh:
+        for (uid, snap), values in sorted(ldap.items()):
+            w.writerow([uid, snap, *values])
+    with open(out + ".insiders.csv.partial", "w", encoding="utf-8", newline="") as fh:
         w = csv.DictWriter(fh, fieldnames=list(insiders[0].keys()))
         w.writeheader()
         w.writerows(insiders)
-    counts.update(users_ldap=len(ldap), insiders=len(insiders), malicious_events=len(mal_ids),
+    counts.update(users_ldap=len({uid for uid, _ in ldap}), ldap_snapshots=len(ldap),
+                  insiders=len(insiders), malicious_events=len(mal_ids),
+                  matched_attack_ids=len(matched_ids),
                   seconds=round(time.time() - t0))
-    if counts["attack_kept"] < len(mal_ids):
-        print(f"  note: {len(mal_ids) - counts['attack_kept']} answer-key events not found in the data",
-              file=sys.stderr)
+    metadata = {"format_version": 2, "complete": True, "dataset": dataset, "keep": keep,
+                "event_files": sorted(found), "counts": counts}
+    with open(out + ".meta.json.partial", "w", encoding="utf-8") as fh:
+        json.dump(metadata, fh, indent=2)
+    for suffix in (".ldap.csv", ".insiders.csv", "", ".meta.json"):
+        os.replace(out + suffix + ".partial", out + suffix)
     print(f"done in {counts['seconds']:,}s -> {out}  ({os.path.getsize(out) / 1e6:,.1f} MB)")
     return counts
 

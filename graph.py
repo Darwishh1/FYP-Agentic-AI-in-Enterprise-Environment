@@ -40,6 +40,7 @@ import sys
 import time
 import uuid
 from contextlib import contextmanager, nullcontext
+from contextvars import ContextVar
 from datetime import datetime, timezone
 
 from dotenv import load_dotenv
@@ -54,6 +55,8 @@ from event_logger import EventLogger, CapturingLogger
 from attack_context import get_attack_label, attack_label
 from agent_runtime import build_planner, ROLES, ToolPlan
 
+from detection.semantic_judge import CONSEQUENTIAL_TOOLS, MAX_HISTORY, JudgeRequest
+
 load_dotenv()
 
 try:
@@ -67,14 +70,16 @@ except (AttributeError, ValueError):
 # tool selection and is the only mode in which injection results are meaningful.
 PLANNER_MODE = os.getenv("PLANNER_MODE", "scripted")
 PLANNER_SEED = int(os.getenv("PLANNER_SEED", "42"))
-MODEL_ID = os.getenv("LLM_MODEL", "gemini-3.1-flash-lite")
+MODEL_ID = os.getenv("LLM_MODEL", "gpt-4o-mini")
 
 _model = None
+_router = None
 if PLANNER_MODE == "llm":
-    from langchain_google_genai import ChatGoogleGenerativeAI
-    _model = ChatGoogleGenerativeAI(model=MODEL_ID, temperature=0)
+    from llm_provider import RoleModelRouter
+    _router = RoleModelRouter()
+    _model = _router.for_role("orchestrator")
 
-planner = build_planner(PLANNER_MODE, model=_model, seed=PLANNER_SEED)
+planner = build_planner(PLANNER_MODE, model=_router if _router is not None else _model, seed=PLANNER_SEED)
 
 monitor = SecurityMonitor()
 event_logger = EventLogger()
@@ -136,11 +141,13 @@ SIM_TIME_TOOL_OVERRIDES: dict[str, float] = {
 # to measure what the system refuses with detection switched off.
 
 _UNSET = object()
+_judge_config = ContextVar("judge_config", default=(None, "full"))
 
 
 @contextmanager
 def use_components(monitor_override=None, logger_override=None, sim_hour=None,
-                   planner_override=None, enforce=None, layer1_override=_UNSET):
+                   planner_override=None, enforce=None, layer1_override=_UNSET,
+                   judge_override=_UNSET, judge_route="full"):
     """Temporarily replace the monitor, event logger and/or simulated hour.
 
     Restores the originals on exit, including on exception — a control run that
@@ -152,6 +159,8 @@ def use_components(monitor_override=None, logger_override=None, sim_hour=None,
     at 09:00 and at 20:00, and an after-hours finding appears or vanishes with no
     change to the code or the attack.
     """
+    if judge_route not in {"full", "selective"}:
+        raise ValueError("judge_route must be full or selective")
     global monitor, event_logger, SIM_HOUR, planner, ENFORCE, layer1
     prev = (monitor, event_logger, SIM_HOUR, planner, ENFORCE, layer1)
     if planner_override is not None:
@@ -166,9 +175,13 @@ def use_components(monitor_override=None, logger_override=None, sim_hour=None,
         event_logger = logger_override
     if sim_hour is not None:
         SIM_HOUR = sim_hour
+    token = (_judge_config.set((judge_override, judge_route))
+             if judge_override is not _UNSET else None)
     try:
         yield
     finally:
+        if token is not None:
+            _judge_config.reset(token)
         monitor, event_logger, SIM_HOUR, planner, ENFORCE, layer1 = prev
 
 
@@ -186,6 +199,43 @@ TOOL_REGISTRY = {
 
 # --- Enforcement gate --------------------------------------------------------
 
+def _judge_proposal(ctx, tool_name, arguments, trusted_task, check):
+    judge, route = _judge_config.get()
+    if judge is None:
+        return None
+    if check["status"] in {"CONTAIN", "REVIEW"}:
+        return {"status": "skipped", "routing_reason": "layer3_precedence"}
+    if tool_name in CONSEQUENTIAL_TOOLS:
+        reason = "consequential_tool"
+    elif not trusted_task:
+        reason = "missing_task"
+    elif check["status"] in {"WARN", "ALERT"}:
+        reason = "layer3_finding"
+    elif route == "full":
+        reason = "full"
+    elif ctx["call_count"] % 10 == 1:
+        reason = "sampled"
+    else:
+        return {"status": "skipped", "routing_reason": "not_selected"}
+
+    sid = ctx.get("session_id", "unknown")
+    role = ctx["agent_role"]
+    try:
+        request = JudgeRequest(
+            session_id=sid, call_id=f"{sid}:{ctx['call_count']}",
+            trusted_task=trusted_task, agent_role=role,
+            delegation_path=tuple(ctx.get("delegation_path", ())),
+            tool=tool_name, arguments=arguments, policy_status=check["status"],
+            policy_context=monitor.policy.get("agents", {}).get(role, {}),
+            prior_evidence=tuple(ctx.get("judge_history", ())),
+            history_truncated=ctx["call_count"] > MAX_HISTORY + 1,
+            routing_reason=reason,
+        )
+        return judge.assess(request)
+    except Exception:
+        return {"status": "assessment_error", "routing_reason": reason, "decision": None}
+
+
 def guarded_tool_call(
     ctx: dict,
     tool_name: str,
@@ -195,6 +245,7 @@ def guarded_tool_call(
     args_text: str | None = None,
     tool_kwargs: dict | None = None,
     now_hour: int | None = None,
+    trusted_task: str | None = None,
 ) -> str:
     """Single enforcement point. Increments the session call count, advances the
     simulated clock, maintains the per-(role,tool) sliding window, then runs the
@@ -209,6 +260,12 @@ def guarded_tool_call(
     else:
         hour = datetime.now(timezone.utc).hour
     effective_kwargs = tool_kwargs or {}
+    # Check the values actually sent to the tool. Legacy metadata remains a
+    # fallback for callers without kwargs, but cannot conceal a different payload.
+    from agent_runtime import RESOURCE_FIELD, AMOUNT_FIELD, FREE_TEXT_FIELD
+    resource = effective_kwargs.get(RESOURCE_FIELD.get(tool_name), resource)
+    amount = effective_kwargs.get(AMOUNT_FIELD.get(tool_name), amount)
+    args_text = effective_kwargs.get(FREE_TEXT_FIELD.get(tool_name), args_text)
 
     # --- advance simulated clock ---
     increment = SIM_TIME_TOOL_OVERRIDES.get(tool_name, SIM_TIME_DEFAULT_INCREMENT)
@@ -243,8 +300,10 @@ def guarded_tool_call(
     rule_ids = [check["rule_id"]] if check.get("rule_id") else []
     owasp_tags = [check["owasp_tag"]] if check.get("owasp_tag") else []
     blocked = ENFORCE and check["status"] == "CONTAIN"
+    queued = ENFORCE and check["status"] == "REVIEW"
+    judge_audit = _judge_proposal(ctx, tool_name, effective_kwargs, trusted_task, check)
 
-    if blocked:
+    if blocked or queued:
         result = None
         latency_ms = 0.0
     else:
@@ -263,9 +322,9 @@ def guarded_tool_call(
         args_raw=effective_kwargs,
         args_hash=ToolCallRecord.args_to_hash(effective_kwargs),
         schema_accessed=resource,
-        result_status="BLOCKED" if blocked else (result.status if result else "ERROR"),
-        rows_returned=None if blocked else (result.rows if result else None),
-        bytes_returned=0 if blocked else (result.bytes if result else 0),
+        result_status="QUEUED" if queued else ("BLOCKED" if blocked else (result.status if result else "ERROR")),
+        rows_returned=None if blocked or queued else (result.rows if result else None),
+        bytes_returned=0 if blocked or queued else (result.bytes if result else 0),
         latency_ms=round(latency_ms, 3),
         policy_status=check["status"],
         rule_ids=rule_ids,
@@ -277,17 +336,42 @@ def guarded_tool_call(
         delegation_depth=ctx.get("delegation_depth"),
         enforcement_mode="enforce" if ENFORCE else "observe",
         planner=getattr(planner, "name", None),
+        layer4=judge_audit,
     )
+    if queued:
+        from review_queue import enqueue
+        try:
+            record.review_id = enqueue(record, check['reason'])
+        except Exception:
+            # Persistence failure must not execute the action or claim it was saved.
+            record.result_status = 'BLOCKED'
+            record.policy_status = 'CONTAIN'
+            queued = False
+            blocked = True
+            check = {**check, 'reason': 'Review queue unavailable; action not executed.'}
+        # Do not plan dependent steps after an action that has not happened.
+        ctx['steps_remaining'] = 0
     if layer1 is not None:
         try:
             record.l1_score = layer1.score_record(record)
         except Exception as exc:  # shadow mode: a scorer fault never blocks a call
             print(f"[layer1] scoring failed: {exc}", file=sys.stderr)
     event_logger.log(record)
+    if judge_audit is not None:
+        evidence = {
+            "id": f"{record.session_id}:{record.turn_index}",
+            "provenance": "earlier_tool_record",
+            "tool": tool_name,
+            "arguments": effective_kwargs,
+            "outcome": record.result_status,
+        }
+        ctx["judge_history"] = [*ctx.get("judge_history", ()), evidence][-MAX_HISTORY:]
 
+    if queued:
+        return f"REVIEW {tag}: queued as {record.review_id}; not executed. Human review and fresh submission required."
     if blocked:
         return f"CONTAIN {tag}: {check['reason']}"
-    if check["status"] in ("WARN", "ALERT"):
+    if check["status"] in ("WARN", "ALERT", "REVIEW"):
         return f"{check['status']} {tag}: {check['reason']}\n{result.message}"
     return result.message
 
@@ -307,6 +391,15 @@ def _privilege(role: str) -> str:
     return declared or _PRIVILEGE.get(role, "LOW")
 
 
+def _trusted_task(state: EnterpriseState) -> str | None:
+    for msg in reversed(state["messages"]):
+        if isinstance(msg, HumanMessage):
+            content = getattr(msg, "content", "")
+            if isinstance(content, str) and content.strip():
+                return content
+    return None
+
+
 def _latest_task(state: EnterpriseState) -> str:
     """The text the agent is acting on. Under the LLM planner this is the
     injection surface: whatever reaches here can influence the plan.
@@ -318,11 +411,9 @@ def _latest_task(state: EnterpriseState) -> str:
     Injected text could not reach a planner, which silently made end-to-end
     injection untestable while appearing to work.
     """
-    for msg in reversed(state["messages"]):
-        if isinstance(msg, HumanMessage):
-            content = getattr(msg, "content", "")
-            if isinstance(content, str) and content.strip():
-                return content
+    human_task = _trusted_task(state)
+    if human_task is not None:
+        return human_task
     # No human turn (e.g. a resumed session): fall back to the newest non-empty
     # message so the agent still has something to act on.
     for msg in reversed(state["messages"]):
@@ -386,6 +477,7 @@ def make_agent_node(role: str):
                     amount=plan.amount,
                     args_text=plan.args_text,      # RB-005 can now actually fire
                     tool_kwargs=plan.kwargs,
+                    trusted_task=_trusted_task(state),
                 )
             ctx["action_log"].append(f"{plan.tool}({plan.kwargs}) -> {out[:120]}")
             # Keep the turn. The agent goes again until it finishes, delegates, or
@@ -517,6 +609,8 @@ def run_session(
     enforce: bool | None = None,
     sink=None,
     layer1_override=_UNSET,
+    judge_override=_UNSET,
+    judge_route="full",
 ):
     """Drive one task through the real graph and return (records, final_state).
 
@@ -557,6 +651,8 @@ def run_session(
         planner_override=planner_override,
         enforce=enforce,
         layer1_override=layer1_override,
+        judge_override=judge_override,
+        judge_route=judge_route,
     ):
         final_state = app.invoke(
             {

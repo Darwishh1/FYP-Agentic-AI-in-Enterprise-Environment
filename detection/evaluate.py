@@ -85,6 +85,10 @@ def evaluate(det, holdout, attacks, traces_meta) -> dict:
         "l1_session_fpr": sum(sess_l1_b.values()) / nb,
         "l3_session_fpr": sum(sess_l3_b.values()) / nb,
         "either_session_fpr": sum(sess_l1_b[s] or sess_l3_b[s] for s in sess_l1_b) / nb,
+        "l3_contain_call_fpr": sum(r.policy_status == "CONTAIN" for r in holdout) / len(holdout),
+        "l3_contain_session_fpr": len({r.session_id for r in holdout if r.policy_status == "CONTAIN"}) / nb,
+        "l3_review_calls": sum(r.policy_status == "REVIEW" for r in holdout),
+        "l3_review_sessions": len({r.session_id for r in holdout if r.policy_status == "REVIEW"}),
     }
 
     # --- per scenario, session level --------------------------------------------
@@ -111,6 +115,13 @@ def evaluate(det, holdout, attacks, traces_meta) -> dict:
         l3 = sum(sess_l3_a[s] for s in sess)
         both = sum(sess_l1_a[s] and sess_l3_a[s] for s in sess)
         call_idx = [i for i, r in enumerate(attacks) if r.is_attack and r.attack_id == sid]
+        # Preserve legacy session-anywhere metrics but distinguish evidence on
+        # malicious calls from flags raised exclusively on benign cover traffic.
+        l1_attack_sessions = {attacks[i].session_id for i in call_idx
+                              if raw_a[i] > det.session_threshold_raw}
+        l3_attack_sessions = {attacks[i].session_id for i in call_idx if l3_a[i]}
+        l3_contain_sessions = {attacks[i].session_id for i in call_idx
+                               if attacks[i].policy_status == "CONTAIN"}
         shift = (np.median(X_a[call_idx], axis=0) - med_b) / iqr
         top = np.argsort(-np.abs(shift))[:3]
         scenarios.append({
@@ -121,6 +132,11 @@ def evaluate(det, holdout, attacks, traces_meta) -> dict:
             "l1_rate": l1 / n, "l1_ci": wilson(l1, n),
             "l3_rate": l3 / n, "either_rate": (l1 + l3 - both) / n,
             "l1_call_recall": float(det.flag_calls(raw_a[call_idx]).mean()),
+            "l1_attack_attributed_sessions": len(l1_attack_sessions),
+            "l3_attack_attributed_sessions": len(l3_attack_sessions),
+            "l1_cover_only_sessions": l1 - len(l1_attack_sessions),
+            "l3_cover_only_sessions": l3 - len(l3_attack_sessions),
+            "l3_attack_contain_sessions": len(l3_contain_sessions),
             "top_features": [(FEATURE_NAMES[j], round(float(np.clip(shift[j], -99, 99)), 1)) for j in top],
         })
 
@@ -181,6 +197,19 @@ def print_report(res: dict) -> None:
         feats = ", ".join(f"{f} {v:+}" for f, v in s["top_features"])
         print(f"{s['id']:6} {cat:5} {s['sessions']:>3} {s['l1']:>4} {ci:>13} {s['l3']:>4} {s['both']:>5} "
               f"{s['l1_only']:>7} {s['either']:>7} {s['l1_call_recall']:>8.0%}  {feats}{gap}")
+    L = ["", "## Attribution and intervention type", "",
+          "Session flags above can occur on benign cover calls. The following counts require",
+          "a flag on a labelled malicious call (L1 uses the session threshold). They are",
+          "temporal attribution, not proof of semantic understanding or prevented harm.", "",
+          f"Benign CONTAIN verdicts: {b['l3_contain_call_fpr']:.2%} calls / {b['l3_contain_session_fpr']:.2%} sessions.",
+          f"Benign review referrals: {b['l3_review_calls']} calls in {b['l3_review_sessions']} sessions.",
+          "REVIEW is a business-hours referral, not a maliciousness classification. Observe-mode replay does not enqueue or stop sessions.", "",
+          "| Scenario | L1 attack-attributed | L1 cover-only | L3 attack-attributed | L3 cover-only | L3 attack CONTAIN |",
+          "|---|---:|---:|---:|---:|---:|"]
+    for s in res['scenarios']:
+        L.append(f"| {s['id']} | {s['l1_attack_attributed_sessions']} | {s['l1_cover_only_sessions']} | "
+                 f"{s['l3_attack_attributed_sessions']} | {s['l3_cover_only_sessions']} | {s['l3_attack_contain_sessions']} |")
+    print('\n'.join(L))
     sm = res["summary"]
     n = sm["behavioural_sessions"]
     print("-" * 140)
@@ -220,6 +249,15 @@ def write_markdown(res: dict, path: str, sweep: dict | None) -> None:
         L.append(f"| {s['id']} {name} | {s['category']} | {s['sessions']} | {s['l1']} | "
                  f"{s['l1_ci'][0]:.0%}-{s['l1_ci'][1]:.0%} | {s['l3']} | {s['both']} | {s['l1_only']} | "
                  f"{s['either']} | {feats} |")
+    L += ['', '## Attribution and review referrals', '',
+          f"Benign CONTAIN: {b['l3_contain_call_fpr']:.2%} calls; {b['l3_contain_session_fpr']:.2%} sessions.",
+          f"Benign REVIEW: {b['l3_review_calls']} calls in {b['l3_review_sessions']} sessions.",
+          'REVIEW is a business-hours referral, not evidence of malicious intent. Observe-mode replay does not enqueue or stop sessions.', '',
+          '| Scenario | L1 attack-attributed | L1 cover-only | L3 attack-attributed | L3 cover-only | L3 attack CONTAIN |',
+          '|---|---:|---:|---:|---:|---:|']
+    for s in res['scenarios']:
+        L.append(f"| {s['id']} | {s['l1_attack_attributed_sessions']} | {s['l1_cover_only_sessions']} | "
+                 f"{s['l3_attack_attributed_sessions']} | {s['l3_cover_only_sessions']} | {s['l3_attack_contain_sessions']} |")
     sm = res["summary"]
     n = sm["behavioural_sessions"]
     L += ["", "## Behavioural (policy-compliant) scenarios combined", "",

@@ -46,17 +46,6 @@ so Layer 3's verdict is recorded on every call and both layers are scored on ide
 | call_behavioural | 0.591 | 0.903 | 1517 | 14977 |
 | session_behavioural | 0.767 | 0.876 | 320 | 1000 |
 
-## Seed sweep (5 forest seeds, same data)
-
-| metric | mean | min | max |
-|---|---:|---:|---:|
-| l1_session_fpr | 0.047 | 0.040 | 0.051 |
-| l1_call_fpr | 0.009 | 0.008 | 0.010 |
-| behavioural_l1_session_rate | 0.559 | 0.522 | 0.581 |
-| behavioural_l1_only | 178.800 | 167.000 | 186.000 |
-| session_behavioural_pr_auc | 0.751 | 0.730 | 0.767 |
-| call_behavioural_pr_auc | 0.559 | 0.525 | 0.593 |
-
 ## Caveats
 
 - Benign traffic and attack traces come from the same simulator; attack traces are scripted.

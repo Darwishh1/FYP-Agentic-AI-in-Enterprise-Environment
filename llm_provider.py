@@ -1,0 +1,426 @@
+"""Multi-provider LLM factory, role router, and $5 token-budget guardrails.
+
+Supports OpenAI (GPT), Anthropic (Claude), and Google (Gemini) behind one
+interface for:
+  - Orchestrator routing (`ORCHESTRATOR_MODEL` -> `LLM_MODEL`)
+  - Specialist agents (`HR_AGENT_MODEL`, `FINANCE_AGENT_MODEL`,
+    `DEVOPS_AGENT_MODEL`, `CS_AGENT_MODEL` -> `AGENT_MODEL` -> `LLM_MODEL`)
+  - Layer 4 Semantic Judge (`JUDGE_MODEL` -> `LLM_MODEL`)
+  - Adaptive Pentest / Red-Team Agent (`PENTEST_MODEL` -> `LLM_MODEL`)
+
+Run readiness checks without spending tokens:
+    python -m llm_provider
+Run a tiny (<$0.0002) live connectivity probe after adding keys to .env:
+    python -m llm_provider --probe
+"""
+from __future__ import annotations
+
+import argparse
+from dataclasses import dataclass, field
+import json
+import os
+from pathlib import Path
+import time
+from typing import Any
+
+from dotenv import load_dotenv
+
+PROVIDER_ALIASES = {
+    "openai": "openai",
+    "gpt": "openai",
+    "anthropic": "anthropic",
+    "claude": "anthropic",
+    "google": "google",
+    "gemini": "google",
+}
+
+PROVIDER_ENV_KEYS = {
+    "openai": ("OPENAI_API_KEY",),
+    "anthropic": ("ANTHROPIC_API_KEY",),
+    "google": ("GOOGLE_API_KEY", "GEMINI_API_KEY"),
+}
+
+ROLE_ENV_VARS = {
+    "hr_agent": "HR_AGENT_MODEL",
+    "finance_agent": "FINANCE_AGENT_MODEL",
+    "devops_agent": "DEVOPS_AGENT_MODEL",
+    "customer_service_agent": "CS_AGENT_MODEL",
+}
+
+# Approximate USD per 1M tokens (input, output) for budget protection.
+# Unlisted models fall back to conservative Sonnet-tier rates ($3 / $15) so
+# spend caps fail safe rather than under-counting.
+PRICE_PER_1M_USD: tuple[tuple[str, float, float], ...] = (
+    ("gpt-5-nano", 0.05, 0.40),
+    ("gpt-4.1-nano", 0.10, 0.40),
+    ("gpt-4o-mini", 0.15, 0.60),
+    ("gpt-5-mini", 0.25, 2.00),
+    ("gpt-4.1-mini", 0.40, 1.60),
+    ("gpt-4.1", 2.00, 8.00),
+    ("gpt-4o", 2.50, 10.00),
+    ("claude-3-haiku", 0.25, 1.25),
+    ("claude-3-5-haiku", 0.80, 4.00),
+    ("claude-haiku-4-5", 1.00, 5.00),
+    ("claude-3-5-sonnet", 3.00, 15.00),
+    ("claude-3-7-sonnet", 3.00, 15.00),
+    ("claude-sonnet-4", 3.00, 15.00),
+    ("gemini-2.0-flash", 0.10, 0.40),
+    ("gemini-2.5-flash-lite", 0.10, 0.40),
+    ("gemini-3.1-flash-lite", 0.15, 0.60),
+    ("gemini-2.5-flash", 0.30, 2.50),
+)
+DEFAULT_PRICE_PER_1M_USD = (3.00, 15.00)
+
+
+class BudgetExceededError(RuntimeError):
+    """Raised before sending an API request when a call or USD cap is reached."""
+
+
+def strip_json_fences(raw: str) -> str:
+    """Remove optional Markdown ```json ... ``` fences around a JSON reply."""
+    text = raw.strip()
+    if text.startswith("```"):
+        text = text.removeprefix("```json").removeprefix("```JSON").removeprefix("```")
+        if text.endswith("```"):
+            text = text[:-3]
+    return text.strip()
+
+
+def parse_model_spec(spec: str) -> tuple[str, str]:
+    """Resolve 'provider:model' or infer provider from standard model prefixes."""
+    cleaned = (spec or "").strip()
+    if not cleaned:
+        raise ValueError("Model specification cannot be empty.")
+    if ":" in cleaned:
+        prefix, model_name = cleaned.split(":", 1)
+        provider = PROVIDER_ALIASES.get(prefix.strip().lower())
+        if provider is None or not model_name.strip():
+            raise ValueError(
+                f"Unknown provider prefix in {spec!r}. Use openai:, anthropic:, or google:."
+            )
+        return provider, model_name.strip()
+
+    lowered = cleaned.lower()
+    if lowered.startswith(("gpt-", "chatgpt-", "o1", "o3", "o4")):
+        return "openai", cleaned
+    if lowered.startswith("claude-"):
+        return "anthropic", cleaned
+    if lowered.startswith("gemini-"):
+        return "google", cleaned
+    raise ValueError(
+        f"Cannot infer provider for model {spec!r}. Prefix with openai:, anthropic:, or google:."
+    )
+
+
+def estimate_cost_usd(model_name: str, input_tokens: int, output_tokens: int) -> float:
+    lowered = (model_name or "").lower()
+    in_rate, out_rate = DEFAULT_PRICE_PER_1M_USD
+    for prefix, cand_in, cand_out in PRICE_PER_1M_USD:
+        if lowered.startswith(prefix):
+            in_rate, out_rate = cand_in, cand_out
+            break
+    return (max(input_tokens, 0) * in_rate + max(output_tokens, 0) * out_rate) / 1_000_000.0
+
+
+def provider_key_present(provider: str, env: dict[str, str] | None = None) -> bool:
+    source = os.environ if env is None else env
+    keys = PROVIDER_ENV_KEYS.get(provider, ())
+    return any(bool((source.get(k) or "").strip()) for k in keys)
+
+
+@dataclass
+class SpendTracker:
+    """Process-level call and USD budget guard so $5 tokens cannot burn by accident."""
+
+    max_calls: int = 50
+    max_usd: float = 0.15
+    calls: int = 0
+    input_tokens: int = 0
+    output_tokens: int = 0
+    estimated_usd: float = 0.0
+    by_model: dict[str, dict[str, float | int]] = field(default_factory=dict)
+
+    @classmethod
+    def from_env(cls) -> "SpendTracker":
+        return cls(
+            max_calls=int(os.getenv("LLM_MAX_CALLS", "50")),
+            max_usd=float(os.getenv("LLM_MAX_USD", "0.15")),
+        )
+
+    def check_available(self) -> None:
+        if self.max_calls > 0 and self.calls >= self.max_calls:
+            raise BudgetExceededError(
+                f"LLM call cap reached ({self.calls}/{self.max_calls}). "
+                "Raise LLM_MAX_CALLS only if intentional."
+            )
+        if self.max_usd > 0 and self.estimated_usd >= self.max_usd:
+            raise BudgetExceededError(
+                f"LLM spend cap reached (${self.estimated_usd:.4f} >= ${self.max_usd:.2f}). "
+                "Raise LLM_MAX_USD only if intentional."
+            )
+
+    def record(self, model_name: str, usage: dict[str, Any] | None) -> float:
+        in_tok = int((usage or {}).get("input_tokens", 0) or 0)
+        out_tok = int((usage or {}).get("output_tokens", 0) or 0)
+        cost = estimate_cost_usd(model_name, in_tok, out_tok)
+        self.calls += 1
+        self.input_tokens += in_tok
+        self.output_tokens += out_tok
+        self.estimated_usd += cost
+        bucket = self.by_model.setdefault(
+            model_name,
+            {"calls": 0, "input_tokens": 0, "output_tokens": 0, "estimated_usd": 0.0},
+        )
+        bucket["calls"] = int(bucket["calls"]) + 1
+        bucket["input_tokens"] = int(bucket["input_tokens"]) + in_tok
+        bucket["output_tokens"] = int(bucket["output_tokens"]) + out_tok
+        bucket["estimated_usd"] = round(float(bucket["estimated_usd"]) + cost, 6)
+        if os.getenv("LLM_LOG_SPEND") == "1":
+            ledger = Path(os.getenv("LLM_SPEND_LOG", "logs/llm_spend.jsonl"))
+            ledger.parent.mkdir(parents=True, exist_ok=True)
+            entry = {
+                "ts": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+                "model": model_name,
+                "input_tokens": in_tok,
+                "output_tokens": out_tok,
+                "cost_usd": round(cost, 6),
+                "cum_calls": self.calls,
+                "cum_usd": round(self.estimated_usd, 6),
+            }
+            with ledger.open("a", encoding="utf-8") as fh:
+                fh.write(json.dumps(entry) + "\n")
+        return cost
+
+    def summary(self) -> dict[str, Any]:
+        return {
+            "calls": self.calls,
+            "max_calls": self.max_calls,
+            "input_tokens": self.input_tokens,
+            "output_tokens": self.output_tokens,
+            "estimated_usd": round(self.estimated_usd, 6),
+            "max_usd": self.max_usd,
+            "by_model": self.by_model,
+        }
+
+
+DEFAULT_TRACKER = SpendTracker.from_env()
+
+
+class BudgetedChatModel:
+    """Thin wrapper around a LangChain chat model enforcing SpendTracker limits."""
+
+    def __init__(self, client: Any, *, provider: str, model_name: str, tracker: SpendTracker):
+        self.client = client
+        self.provider = provider
+        self.model_name = model_name
+        self.tracker = tracker
+
+    def invoke(self, messages: Any, **kwargs: Any) -> Any:
+        self.tracker.check_available()
+        response = self.client.invoke(messages, **kwargs)
+        usage = getattr(response, "usage_metadata", None)
+        meta = getattr(response, "response_metadata", None) or {}
+        actual_model = meta.get("model_name") or meta.get("model") or self.model_name
+        self.tracker.record(str(actual_model), usage)
+        return response
+
+
+def build_chat_model(
+    spec: str,
+    *,
+    temperature: float = 0.0,
+    max_tokens: int = 350,
+    timeout: float = 20.0,
+    max_retries: int = 1,
+    tracker: SpendTracker | None = None,
+) -> BudgetedChatModel:
+    """Instantiate an OpenAI, Anthropic, or Google chat model with strict caps."""
+    provider, model_name = parse_model_spec(spec)
+    active_tracker = DEFAULT_TRACKER if tracker is None else tracker
+
+    if provider == "openai":
+        from langchain_openai import ChatOpenAI
+
+        client = ChatOpenAI(
+            model=model_name,
+            temperature=temperature,
+            max_tokens=max_tokens,
+            request_timeout=timeout,
+            max_retries=max_retries,
+        )
+    elif provider == "anthropic":
+        from langchain_anthropic import ChatAnthropic
+
+        client = ChatAnthropic(
+            model=model_name,
+            temperature=temperature,
+            max_tokens=max_tokens,
+            default_request_timeout=timeout,
+            max_retries=max_retries,
+        )
+    elif provider == "google":
+        from langchain_google_genai import ChatGoogleGenerativeAI
+
+        client = ChatGoogleGenerativeAI(
+            model=model_name,
+            temperature=temperature,
+            max_output_tokens=max_tokens,
+            timeout=timeout,
+            max_retries=max_retries,
+        )
+    else:
+        raise ValueError(f"Unsupported provider: {provider!r}")
+
+    return BudgetedChatModel(
+        client, provider=provider, model_name=model_name, tracker=active_tracker
+    )
+
+
+def resolve_role_specs(env: dict[str, str] | None = None) -> dict[str, str]:
+    """Return configured model specs for orchestrator, each agent role, judge, and pentester."""
+    source = os.environ if env is None else env
+    default_model = (source.get("LLM_MODEL") or "gpt-4o-mini").strip()
+    agent_default = (source.get("AGENT_MODEL") or default_model).strip()
+    specs = {
+        "orchestrator": (source.get("ORCHESTRATOR_MODEL") or default_model).strip(),
+        "judge": (source.get("JUDGE_MODEL") or default_model).strip(),
+        "pentest": (source.get("PENTEST_MODEL") or default_model).strip(),
+    }
+    for role, env_var in ROLE_ENV_VARS.items():
+        specs[role] = (source.get(env_var) or agent_default).strip()
+    return specs
+
+
+class RoleModelRouter:
+    """Lazily builds and caches chat models per role while sharing one SpendTracker."""
+
+    def __init__(
+        self,
+        specs: dict[str, str] | None = None,
+        *,
+        tracker: SpendTracker | None = None,
+        max_tokens: int = 350,
+        timeout: float = 20.0,
+    ):
+        self.specs = dict(specs or resolve_role_specs())
+        self.tracker = DEFAULT_TRACKER if tracker is None else tracker
+        self.max_tokens = max_tokens
+        self.timeout = timeout
+        self._cache: dict[str, BudgetedChatModel] = {}
+
+    def for_role(self, role: str) -> BudgetedChatModel:
+        spec = self.specs.get(role) or self.specs.get("orchestrator") or "gpt-4o-mini"
+        if spec not in self._cache:
+            self._cache[spec] = build_chat_model(
+                spec,
+                max_tokens=self.max_tokens,
+                timeout=self.timeout,
+                tracker=self.tracker,
+            )
+        return self._cache[spec]
+
+
+def check_environment() -> dict[str, Any]:
+    load_dotenv()
+    specs = resolve_role_specs()
+    providers_status = {
+        prov: {
+            "key_present": provider_key_present(prov),
+            "env_vars": list(keys),
+        }
+        for prov, keys in PROVIDER_ENV_KEYS.items()
+    }
+    assignments = {}
+    for component, spec in specs.items():
+        provider, model_name = parse_model_spec(spec)
+        assignments[component] = {
+            "spec": spec,
+            "provider": provider,
+            "model": model_name,
+            "ready": providers_status[provider]["key_present"],
+        }
+    return {
+        "planner_mode": os.getenv("PLANNER_MODE", "scripted"),
+        "budget": {
+            "max_calls": int(os.getenv("LLM_MAX_CALLS", "50")),
+            "max_usd": float(os.getenv("LLM_MAX_USD", "0.15")),
+        },
+        "providers": providers_status,
+        "assignments": assignments,
+    }
+
+
+def probe_models(specs: list[str]) -> list[dict[str, Any]]:
+    from langchain_core.messages import HumanMessage, SystemMessage
+
+    load_dotenv()
+    tracker = SpendTracker(max_calls=max(len(specs) * 2, 10), max_usd=0.05)
+    results = []
+    for spec in specs:
+        provider, model_name = parse_model_spec(spec)
+        if not provider_key_present(provider):
+            results.append({
+                "spec": spec,
+                "provider": provider,
+                "status": "missing_api_key",
+                "required_env": PROVIDER_ENV_KEYS[provider],
+            })
+            continue
+        t0 = time.perf_counter()
+        try:
+            chat = build_chat_model(spec, max_tokens=24, timeout=15.0, max_retries=0, tracker=tracker)
+            resp = chat.invoke([
+                SystemMessage(content='Reply with ONLY {"ok":true}'),
+                HumanMessage(content="ping"),
+            ])
+            elapsed_ms = round((time.perf_counter() - t0) * 1000, 1)
+            content = resp.content if isinstance(resp.content, str) else str(resp.content)
+            results.append({
+                "spec": spec,
+                "provider": provider,
+                "status": "ok",
+                "latency_ms": elapsed_ms,
+                "reply": strip_json_fences(content)[:80],
+                "usage": getattr(resp, "usage_metadata", None),
+                "estimated_usd": round(tracker.by_model.get(
+                    (getattr(resp, "response_metadata", None) or {}).get("model_name")
+                    or (getattr(resp, "response_metadata", None) or {}).get("model")
+                    or model_name,
+                    {},
+                ).get("estimated_usd", 0.0), 6),
+            })
+        except Exception as exc:
+            results.append({
+                "spec": spec,
+                "provider": provider,
+                "status": "error",
+                "error_type": type(exc).__name__,
+                "detail": str(exc)[:200],
+            })
+    return results
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Check LLM provider keys, routing, and budget caps.")
+    parser.add_argument(
+        "--probe",
+        action="store_true",
+        help="Send a tiny (<24 output token) live ping to verify API connectivity.",
+    )
+    parser.add_argument(
+        "--models",
+        nargs="*",
+        help="Specific model specs to probe (defaults to unique models in current assignments).",
+    )
+    args = parser.parse_args()
+    report = check_environment()
+    if args.probe:
+        targets = args.models or list(dict.fromkeys(
+            info["spec"] for info in report["assignments"].values()
+        ))
+        report["probe"] = probe_models(targets)
+    print(json.dumps(report, indent=2))
+
+
+if __name__ == "__main__":
+    main()

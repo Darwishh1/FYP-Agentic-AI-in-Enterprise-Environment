@@ -496,39 +496,5 @@
     "q_call": 0.99,
     "q_session": 0.95
   },
-  "seed_sweep": {
-    "n": 5,
-    "metrics": {
-      "l1_session_fpr": {
-        "mean": 0.046799999999999994,
-        "min": 0.04,
-        "max": 0.051
-      },
-      "l1_call_fpr": {
-        "mean": 0.009294251185150565,
-        "min": 0.008479668825532484,
-        "max": 0.010282433064031515
-      },
-      "behavioural_l1_session_rate": {
-        "mean": 0.5587500000000001,
-        "min": 0.521875,
-        "max": 0.58125
-      },
-      "behavioural_l1_only": {
-        "mean": 178.8,
-        "min": 167.0,
-        "max": 186.0
-      },
-      "session_behavioural_pr_auc": {
-        "mean": 0.7508500437464447,
-        "min": 0.7297384401207767,
-        "max": 0.7668694636175453
-      },
-      "call_behavioural_pr_auc": {
-        "mean": 0.558725983452484,
-        "min": 0.5246674318448065,
-        "max": 0.592705313810282
-      }
-    }
-  }
+  "seed_sweep": null
 }

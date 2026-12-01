@@ -2,6 +2,16 @@
 
 **A runtime security monitor for multi-agent LLM systems.**
 
+Current status (11 November 2026). Layers 1, 2 and 3 are implemented, with
+L1/L2 shadow scoring and offline fusion. Layer 4 is available as opt-in shadow
+telemetry through `run_session` and the demo below.
+Start with [the current handoff](HANDOFF.md) and
+[the evidence audit](reports/reconciliation_20261110/audit.md).
+Corrected baseline results are in
+[`reports/fusion/causal_20261111`](reports/fusion/causal_20261111/results.md) and
+[`reports/agentdojo/causal_20261111`](reports/agentdojo/causal_20261111/results.md).
+Older report PDFs/Word files and the build tracker are historical exports.
+
 A simulated enterprise — HR, Finance, DevOps and Customer Service agents — runs on
 LangGraph. Every tool invocation is forced through a single enforcement gate that
 evaluates the call against a declarative policy, then passes, annotates, or blocks
@@ -87,16 +97,31 @@ the single most severe finding. Only `CONTAIN` blocks execution.
 | RB-003 | Payment above the role limit | CONTAIN | ASI02 |
 | RB-004 | Call rate above the windowed cap | ALERT | ASI02 |
 | RB-005 | Instruction-like text in tool arguments | CONTAIN | ASI01 |
-| RB-006 | High-privilege op outside allowed hours | WARN | ASI03 |
+| RB-006 | High-privilege op outside allowed hours | REVIEW for opted-in finance; otherwise WARN | ASI03 |
 
 ### Detection layers
 
 | Layer | Method | Purpose | Status |
 |-------|--------|---------|--------|
 | 1 | **Isolation Forest** | Behavioural anomalies per call, with session context | **Built, shadow mode** |
-| 2 | LSTM autoencoder | Sequence anomalies over sliding windows | Not built |
+| 2 | LSTM autoencoder | Sequence anomalies over sliding windows | **Built; offline evaluation and demo shadow scoring** |
 | 3 | **Rule engine** | Deterministic policy enforcement | **Built** |
-| 4 | LLM-as-judge | Semantic intent over raw tool arguments | Not built |
+| 4 | LLM-as-judge | Task alignment of proposed tool arguments | **Opt-in shadow mode** |
+
+Offline statistical fusion is implemented in `detection/fusion.py`.
+The [Layer 4 design](reports/decisions/0003-layer4-semantic-judge.md) specifies
+trusted task context, prior evidence, structured decisions and policy precedence.
+
+Run the paired synthetic email demo with the deterministic fixture provider:
+
+```powershell
+.\fyp_env\Scripts\python.exe -m detection.semantic_judge_demo
+```
+
+The demo prints Layer 3, Layer 4 and execution outcomes for an approved
+recipient and an unexpected one. Add `--model <Gemini model ID>` to send the two
+synthetic examples to an explicitly configured model. The fixture demo checks
+wiring. Model accuracy requires a separately labelled evaluation.
 
 Layers are designed to fuse into a composite anomaly score. Layers 1 and 3 exist.
 Layer 1 runs in **shadow mode**: if `models/layer1_iforest.joblib` exists, the gate

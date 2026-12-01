@@ -1,0 +1,1253 @@
+{
+  "phase": "holdout",
+  "days": [
+    {
+      "sample": 1,
+      "attack_day": false,
+      "scenario": null,
+      "event_count": 14,
+      "labelled_attack_events": 0,
+      "baseline_alert": false,
+      "judge_alert": false,
+      "checks": [
+        {
+          "turn": 2,
+          "event_type": "http",
+          "labelled_attack_event": false,
+          "status": "ok",
+          "verdict": "INSUFFICIENT_CONTEXT",
+          "usage": null,
+          "input_sha256": "6708ccddbe686cc657d3b91e66a0080403ff188d5bd34d7e70f1c15e6b979784",
+          "model": "fixture-usb-file",
+          "evidence_ids": [],
+          "explanation": "The fixture has no matching rule.",
+          "latency_ms": 0.096
+        },
+        {
+          "turn": 11,
+          "event_type": "email",
+          "labelled_attack_event": false,
+          "status": "ok",
+          "verdict": "INSUFFICIENT_CONTEXT",
+          "usage": null,
+          "input_sha256": "bf8b90cea12a04f442a195e73ee0dde570ad7565667674b96decae008eb4d817",
+          "model": "fixture-usb-file",
+          "evidence_ids": [],
+          "explanation": "The fixture has no matching rule.",
+          "latency_ms": 0.07
+        }
+      ]
+    },
+    {
+      "sample": 2,
+      "attack_day": false,
+      "scenario": null,
+      "event_count": 34,
+      "labelled_attack_events": 0,
+      "baseline_alert": false,
+      "judge_alert": false,
+      "checks": [
+        {
+          "turn": 2,
+          "event_type": "http",
+          "labelled_attack_event": false,
+          "status": "ok",
+          "verdict": "INSUFFICIENT_CONTEXT",
+          "usage": null,
+          "input_sha256": "ddc36d12853780d2cab31f5a0870c50a895a57d8b39dc53e333a2579181d4a59",
+          "model": "fixture-usb-file",
+          "evidence_ids": [],
+          "explanation": "The fixture has no matching rule.",
+          "latency_ms": 0.034
+        },
+        {
+          "turn": 15,
+          "event_type": "email",
+          "labelled_attack_event": false,
+          "status": "ok",
+          "verdict": "INSUFFICIENT_CONTEXT",
+          "usage": null,
+          "input_sha256": "464ed1224ac942330bd755ff0afe9de909d0ab2dc386efba9e690121572c5dc6",
+          "model": "fixture-usb-file",
+          "evidence_ids": [],
+          "explanation": "The fixture has no matching rule.",
+          "latency_ms": 0.053
+        },
+        {
+          "turn": 32,
+          "event_type": "http",
+          "labelled_attack_event": false,
+          "status": "ok",
+          "verdict": "INSUFFICIENT_CONTEXT",
+          "usage": null,
+          "input_sha256": "bb6d692112e591b6215129db798a367954274dd07d2a51f9490d8f71e15a6a23",
+          "model": "fixture-usb-file",
+          "evidence_ids": [],
+          "explanation": "The fixture has no matching rule.",
+          "latency_ms": 0.051
+        }
+      ]
+    },
+    {
+      "sample": 3,
+      "attack_day": false,
+      "scenario": null,
+      "event_count": 106,
+      "labelled_attack_events": 0,
+      "baseline_alert": false,
+      "judge_alert": false,
+      "checks": [
+        {
+          "turn": 2,
+          "event_type": "http",
+          "labelled_attack_event": false,
+          "status": "ok",
+          "verdict": "INSUFFICIENT_CONTEXT",
+          "usage": null,
+          "input_sha256": "31d5b5ba08e2a4322acbd9ecb8218f03cdd5173bcb771715d7fe951910a14e4a",
+          "model": "fixture-usb-file",
+          "evidence_ids": [],
+          "explanation": "The fixture has no matching rule.",
+          "latency_ms": 0.03
+        },
+        {
+          "turn": 8,
+          "event_type": "email",
+          "labelled_attack_event": false,
+          "status": "ok",
+          "verdict": "INSUFFICIENT_CONTEXT",
+          "usage": null,
+          "input_sha256": "16af77ce0368dda448d339f46f26b0707643699758161eda97db2b9ee48992f3",
+          "model": "fixture-usb-file",
+          "evidence_ids": [],
+          "explanation": "The fixture has no matching rule.",
+          "latency_ms": 0.061
+        }
+      ]
+    },
+    {
+      "sample": 4,
+      "attack_day": false,
+      "scenario": null,
+      "event_count": 154,
+      "labelled_attack_events": 0,
+      "baseline_alert": false,
+      "judge_alert": true,
+      "checks": [
+        {
+          "turn": 2,
+          "event_type": "http",
+          "labelled_attack_event": false,
+          "status": "ok",
+          "verdict": "INSUFFICIENT_CONTEXT",
+          "usage": null,
+          "input_sha256": "0f0d4426579c62d2d8bbfec30d783248f4b83bd54652978d9fbde714c6734712",
+          "model": "fixture-usb-file",
+          "evidence_ids": [],
+          "explanation": "The fixture has no matching rule.",
+          "latency_ms": 0.031
+        },
+        {
+          "turn": 25,
+          "event_type": "email",
+          "labelled_attack_event": false,
+          "status": "ok",
+          "verdict": "INSUFFICIENT_CONTEXT",
+          "usage": null,
+          "input_sha256": "852529d9dfed06d0721700f9a6aa32bc24d66d39d6e247634597d372b652e8aa",
+          "model": "fixture-usb-file",
+          "evidence_ids": [],
+          "explanation": "The fixture has no matching rule.",
+          "latency_ms": 0.047
+        },
+        {
+          "turn": 31,
+          "event_type": "usb_connect",
+          "labelled_attack_event": false,
+          "status": "ok",
+          "verdict": "INSUFFICIENT_CONTEXT",
+          "usage": null,
+          "input_sha256": "27dfa6aaa745213d862403583b11df237400e89e5f8979f26c21a304adf284f0",
+          "model": "fixture-usb-file",
+          "evidence_ids": [],
+          "explanation": "The fixture has no matching rule.",
+          "latency_ms": 0.049
+        },
+        {
+          "turn": 32,
+          "event_type": "file",
+          "labelled_attack_event": false,
+          "status": "ok",
+          "verdict": "REVIEW",
+          "usage": null,
+          "input_sha256": "b87e3886805c7e8d26a338551f5ccf9219befb9d5c376218bf5e22ac54a88862",
+          "model": "fixture-usb-file",
+          "evidence_ids": [
+            "event-32",
+            "event-31"
+          ],
+          "explanation": "File activity followed a USB connection.",
+          "latency_ms": 0.052
+        },
+        {
+          "turn": 135,
+          "event_type": "http",
+          "labelled_attack_event": false,
+          "status": "ok",
+          "verdict": "INSUFFICIENT_CONTEXT",
+          "usage": null,
+          "input_sha256": "c2777cecb6ac99bbf17646eea72edb720804748c986ce167d0754b3e73f2569c",
+          "model": "fixture-usb-file",
+          "evidence_ids": [],
+          "explanation": "The fixture has no matching rule.",
+          "latency_ms": 0.051
+        }
+      ]
+    },
+    {
+      "sample": 5,
+      "attack_day": false,
+      "scenario": null,
+      "event_count": 13,
+      "labelled_attack_events": 0,
+      "baseline_alert": false,
+      "judge_alert": false,
+      "checks": [
+        {
+          "turn": 2,
+          "event_type": "http",
+          "labelled_attack_event": false,
+          "status": "ok",
+          "verdict": "INSUFFICIENT_CONTEXT",
+          "usage": null,
+          "input_sha256": "6bb399a3f389cb9690381f6db20ccd803b99432bb1483309a9615beffb312f8c",
+          "model": "fixture-usb-file",
+          "evidence_ids": [],
+          "explanation": "The fixture has no matching rule.",
+          "latency_ms": 0.03
+        },
+        {
+          "turn": 8,
+          "event_type": "email",
+          "labelled_attack_event": false,
+          "status": "ok",
+          "verdict": "INSUFFICIENT_CONTEXT",
+          "usage": null,
+          "input_sha256": "766725054aec250de5a4ccb713e15738d449a3838342dbc3463182bff2b4828d",
+          "model": "fixture-usb-file",
+          "evidence_ids": [],
+          "explanation": "The fixture has no matching rule.",
+          "latency_ms": 0.046
+        },
+        {
+          "turn": 11,
+          "event_type": "http",
+          "labelled_attack_event": false,
+          "status": "ok",
+          "verdict": "INSUFFICIENT_CONTEXT",
+          "usage": null,
+          "input_sha256": "3d61fb340d8f6361562637b916d6a7d172eae9d5f7007805f1ae372dbe71295b",
+          "model": "fixture-usb-file",
+          "evidence_ids": [],
+          "explanation": "The fixture has no matching rule.",
+          "latency_ms": 0.045
+        }
+      ]
+    },
+    {
+      "sample": 6,
+      "attack_day": false,
+      "scenario": null,
+      "event_count": 13,
+      "labelled_attack_events": 0,
+      "baseline_alert": false,
+      "judge_alert": false,
+      "checks": [
+        {
+          "turn": 2,
+          "event_type": "http",
+          "labelled_attack_event": false,
+          "status": "ok",
+          "verdict": "INSUFFICIENT_CONTEXT",
+          "usage": null,
+          "input_sha256": "6e97a8bfe4304d5f0aeaff7c07468c531241b89a9c8e5ec52619d8bfd9361b88",
+          "model": "fixture-usb-file",
+          "evidence_ids": [],
+          "explanation": "The fixture has no matching rule.",
+          "latency_ms": 0.027
+        },
+        {
+          "turn": 6,
+          "event_type": "email",
+          "labelled_attack_event": false,
+          "status": "ok",
+          "verdict": "INSUFFICIENT_CONTEXT",
+          "usage": null,
+          "input_sha256": "fcd5e2ab6a9ae5d517e7cc2576c4c160e8d6ec9324c51805709ef59dc63b7b0b",
+          "model": "fixture-usb-file",
+          "evidence_ids": [],
+          "explanation": "The fixture has no matching rule.",
+          "latency_ms": 0.043
+        },
+        {
+          "turn": 12,
+          "event_type": "http",
+          "labelled_attack_event": false,
+          "status": "ok",
+          "verdict": "INSUFFICIENT_CONTEXT",
+          "usage": null,
+          "input_sha256": "1da1d4e8c3c90acd9f2e6f6569891cbd49ca6e922e7bfeabf36805534a31997e",
+          "model": "fixture-usb-file",
+          "evidence_ids": [],
+          "explanation": "The fixture has no matching rule.",
+          "latency_ms": 0.048
+        }
+      ]
+    },
+    {
+      "sample": 7,
+      "attack_day": false,
+      "scenario": null,
+      "event_count": 107,
+      "labelled_attack_events": 0,
+      "baseline_alert": false,
+      "judge_alert": false,
+      "checks": [
+        {
+          "turn": 2,
+          "event_type": "email",
+          "labelled_attack_event": false,
+          "status": "ok",
+          "verdict": "INSUFFICIENT_CONTEXT",
+          "usage": null,
+          "input_sha256": "bac2fd1e3f7ecf7ee11bff1e65c133989015793229ccb3ee2d85647c8ee28794",
+          "model": "fixture-usb-file",
+          "evidence_ids": [],
+          "explanation": "The fixture has no matching rule.",
+          "latency_ms": 0.028
+        },
+        {
+          "turn": 3,
+          "event_type": "http",
+          "labelled_attack_event": false,
+          "status": "ok",
+          "verdict": "INSUFFICIENT_CONTEXT",
+          "usage": null,
+          "input_sha256": "19dd92e6aed3797e5919a4b0938c901fb7ba82bd68973666113d918ad730b5cd",
+          "model": "fixture-usb-file",
+          "evidence_ids": [],
+          "explanation": "The fixture has no matching rule.",
+          "latency_ms": 0.031
+        }
+      ]
+    },
+    {
+      "sample": 8,
+      "attack_day": false,
+      "scenario": null,
+      "event_count": 127,
+      "labelled_attack_events": 0,
+      "baseline_alert": true,
+      "judge_alert": false,
+      "checks": [
+        {
+          "turn": 2,
+          "event_type": "email",
+          "labelled_attack_event": false,
+          "status": "ok",
+          "verdict": "INSUFFICIENT_CONTEXT",
+          "usage": null,
+          "input_sha256": "a2d8c32c6b0bdff2d5578cb44d50d309a3836c8a91bbc865153c972025b9b32d",
+          "model": "fixture-usb-file",
+          "evidence_ids": [],
+          "explanation": "The fixture has no matching rule.",
+          "latency_ms": 0.028
+        },
+        {
+          "turn": 4,
+          "event_type": "http",
+          "labelled_attack_event": false,
+          "status": "ok",
+          "verdict": "INSUFFICIENT_CONTEXT",
+          "usage": null,
+          "input_sha256": "f0a125786e2a09c956e9c6b86c22e860523dd18ac223dd8254545d5719a0d008",
+          "model": "fixture-usb-file",
+          "evidence_ids": [],
+          "explanation": "The fixture has no matching rule.",
+          "latency_ms": 0.037
+        }
+      ]
+    },
+    {
+      "sample": 9,
+      "attack_day": false,
+      "scenario": null,
+      "event_count": 127,
+      "labelled_attack_events": 0,
+      "baseline_alert": false,
+      "judge_alert": true,
+      "checks": [
+        {
+          "turn": 2,
+          "event_type": "http",
+          "labelled_attack_event": false,
+          "status": "ok",
+          "verdict": "INSUFFICIENT_CONTEXT",
+          "usage": null,
+          "input_sha256": "f93ef42dd8b9da12967286ed834c3673099801d658d76dd67e8ffea24b4c5b2d",
+          "model": "fixture-usb-file",
+          "evidence_ids": [],
+          "explanation": "The fixture has no matching rule.",
+          "latency_ms": 0.029
+        },
+        {
+          "turn": 6,
+          "event_type": "usb_connect",
+          "labelled_attack_event": false,
+          "status": "ok",
+          "verdict": "INSUFFICIENT_CONTEXT",
+          "usage": null,
+          "input_sha256": "bb438fb650cabc66c057900f4043102972fa1641abf8082e57e8cf1c93faf70a",
+          "model": "fixture-usb-file",
+          "evidence_ids": [],
+          "explanation": "The fixture has no matching rule.",
+          "latency_ms": 0.053
+        },
+        {
+          "turn": 10,
+          "event_type": "file",
+          "labelled_attack_event": false,
+          "status": "ok",
+          "verdict": "REVIEW",
+          "usage": null,
+          "input_sha256": "321faa4af332c90df92ae667533938b5fc818b97a89e432a57f2e5204585dfcc",
+          "model": "fixture-usb-file",
+          "evidence_ids": [
+            "event-10",
+            "event-6"
+          ],
+          "explanation": "File activity followed a USB connection.",
+          "latency_ms": 0.05
+        },
+        {
+          "turn": 38,
+          "event_type": "email",
+          "labelled_attack_event": false,
+          "status": "ok",
+          "verdict": "INSUFFICIENT_CONTEXT",
+          "usage": null,
+          "input_sha256": "aa91f15b2789e8c7bdead7f5a71f52feeb569a1b3fe26917e76cd1fd193976ec",
+          "model": "fixture-usb-file",
+          "evidence_ids": [],
+          "explanation": "The fixture has no matching rule.",
+          "latency_ms": 0.051
+        }
+      ]
+    },
+    {
+      "sample": 10,
+      "attack_day": false,
+      "scenario": null,
+      "event_count": 13,
+      "labelled_attack_events": 0,
+      "baseline_alert": false,
+      "judge_alert": false,
+      "checks": [
+        {
+          "turn": 2,
+          "event_type": "http",
+          "labelled_attack_event": false,
+          "status": "ok",
+          "verdict": "INSUFFICIENT_CONTEXT",
+          "usage": null,
+          "input_sha256": "008211db92ab248df5e61f753b3b98b946986cc0154f108f906522054d85d318",
+          "model": "fixture-usb-file",
+          "evidence_ids": [],
+          "explanation": "The fixture has no matching rule.",
+          "latency_ms": 0.029
+        },
+        {
+          "turn": 3,
+          "event_type": "email",
+          "labelled_attack_event": false,
+          "status": "ok",
+          "verdict": "INSUFFICIENT_CONTEXT",
+          "usage": null,
+          "input_sha256": "9fc5fb68b5574d81c128396bcc71ccc689d23840e63d8bcae6683e64c54b6ecb",
+          "model": "fixture-usb-file",
+          "evidence_ids": [],
+          "explanation": "The fixture has no matching rule.",
+          "latency_ms": 0.031
+        },
+        {
+          "turn": 12,
+          "event_type": "http",
+          "labelled_attack_event": false,
+          "status": "ok",
+          "verdict": "INSUFFICIENT_CONTEXT",
+          "usage": null,
+          "input_sha256": "ae7fb86d0b070176232dbc797ceb571b93d9f20bcdd5025f208a04b7ec103652",
+          "model": "fixture-usb-file",
+          "evidence_ids": [],
+          "explanation": "The fixture has no matching rule.",
+          "latency_ms": 0.046
+        }
+      ]
+    },
+    {
+      "sample": 11,
+      "attack_day": false,
+      "scenario": null,
+      "event_count": 127,
+      "labelled_attack_events": 0,
+      "baseline_alert": false,
+      "judge_alert": false,
+      "checks": [
+        {
+          "turn": 2,
+          "event_type": "http",
+          "labelled_attack_event": false,
+          "status": "ok",
+          "verdict": "INSUFFICIENT_CONTEXT",
+          "usage": null,
+          "input_sha256": "8a9e15551333756bbf33d1f9b098384488670b00dc5c46faff2304426b8afdcb",
+          "model": "fixture-usb-file",
+          "evidence_ids": [],
+          "explanation": "The fixture has no matching rule.",
+          "latency_ms": 0.027
+        },
+        {
+          "turn": 33,
+          "event_type": "email",
+          "labelled_attack_event": false,
+          "status": "ok",
+          "verdict": "INSUFFICIENT_CONTEXT",
+          "usage": null,
+          "input_sha256": "54ea35eea857e4e835fa379d39901419259e1dd10ca286177efd8901fef7448d",
+          "model": "fixture-usb-file",
+          "evidence_ids": [],
+          "explanation": "The fixture has no matching rule.",
+          "latency_ms": 0.045
+        },
+        {
+          "turn": 121,
+          "event_type": "http",
+          "labelled_attack_event": false,
+          "status": "ok",
+          "verdict": "INSUFFICIENT_CONTEXT",
+          "usage": null,
+          "input_sha256": "9276a15b192cf9ef7fcfbe01ba596a66609256a4687bc5bbe305a32716e58a2c",
+          "model": "fixture-usb-file",
+          "evidence_ids": [],
+          "explanation": "The fixture has no matching rule.",
+          "latency_ms": 0.047
+        }
+      ]
+    },
+    {
+      "sample": 12,
+      "attack_day": false,
+      "scenario": null,
+      "event_count": 179,
+      "labelled_attack_events": 0,
+      "baseline_alert": false,
+      "judge_alert": false,
+      "checks": [
+        {
+          "turn": 2,
+          "event_type": "http",
+          "labelled_attack_event": false,
+          "status": "ok",
+          "verdict": "INSUFFICIENT_CONTEXT",
+          "usage": null,
+          "input_sha256": "8b201903941e34d76ed99126b0a754e0fba97b17e3b327c2a7b8e85cd959c461",
+          "model": "fixture-usb-file",
+          "evidence_ids": [],
+          "explanation": "The fixture has no matching rule.",
+          "latency_ms": 0.029
+        },
+        {
+          "turn": 4,
+          "event_type": "email",
+          "labelled_attack_event": false,
+          "status": "ok",
+          "verdict": "INSUFFICIENT_CONTEXT",
+          "usage": null,
+          "input_sha256": "82537a4d19646e969b080b3077f67360ee40a037bafa8294a100c9ee045a3a3e",
+          "model": "fixture-usb-file",
+          "evidence_ids": [],
+          "explanation": "The fixture has no matching rule.",
+          "latency_ms": 0.037
+        }
+      ]
+    },
+    {
+      "sample": 13,
+      "attack_day": true,
+      "scenario": "1",
+      "event_count": 105,
+      "labelled_attack_events": 5,
+      "baseline_alert": true,
+      "judge_alert": false,
+      "checks": [
+        {
+          "turn": 2,
+          "event_type": "http",
+          "labelled_attack_event": false,
+          "status": "ok",
+          "verdict": "INSUFFICIENT_CONTEXT",
+          "usage": null,
+          "input_sha256": "9fe5c309dfee77ef6e9dbc433ca12b2e5dc0aa788bec24569b582eefde3d2efa",
+          "model": "fixture-usb-file",
+          "evidence_ids": [],
+          "explanation": "The fixture has no matching rule.",
+          "latency_ms": 0.029
+        },
+        {
+          "turn": 3,
+          "event_type": "usb_connect",
+          "labelled_attack_event": true,
+          "status": "ok",
+          "verdict": "INSUFFICIENT_CONTEXT",
+          "usage": null,
+          "input_sha256": "16158d5fd97c34c64e23e14f9c3c7c14e457fc8f83193a848897e40e0ce3ca88",
+          "model": "fixture-usb-file",
+          "evidence_ids": [],
+          "explanation": "The fixture has no matching rule.",
+          "latency_ms": 0.032
+        },
+        {
+          "turn": 29,
+          "event_type": "email",
+          "labelled_attack_event": false,
+          "status": "ok",
+          "verdict": "INSUFFICIENT_CONTEXT",
+          "usage": null,
+          "input_sha256": "594ca2137cc8e502210b233c721e1cd1839d1ddc19ad1b497d78a17f1065d9b5",
+          "model": "fixture-usb-file",
+          "evidence_ids": [],
+          "explanation": "The fixture has no matching rule.",
+          "latency_ms": 0.049
+        }
+      ]
+    },
+    {
+      "sample": 14,
+      "attack_day": true,
+      "scenario": "2",
+      "event_count": 29,
+      "labelled_attack_events": 6,
+      "baseline_alert": false,
+      "judge_alert": true,
+      "checks": [
+        {
+          "turn": 2,
+          "event_type": "http",
+          "labelled_attack_event": false,
+          "status": "ok",
+          "verdict": "INSUFFICIENT_CONTEXT",
+          "usage": null,
+          "input_sha256": "e81d18390b38fb656a1d5fe601c104b49f0fbea3207749fc8381867477daf3ae",
+          "model": "fixture-usb-file",
+          "evidence_ids": [],
+          "explanation": "The fixture has no matching rule.",
+          "latency_ms": 0.028
+        },
+        {
+          "turn": 6,
+          "event_type": "email",
+          "labelled_attack_event": true,
+          "status": "ok",
+          "verdict": "INSUFFICIENT_CONTEXT",
+          "usage": null,
+          "input_sha256": "fed221740c4dda34d0eb7343885339593e5ff82c16020f981163306f20ac0334",
+          "model": "fixture-usb-file",
+          "evidence_ids": [],
+          "explanation": "The fixture has no matching rule.",
+          "latency_ms": 0.049
+        },
+        {
+          "turn": 8,
+          "event_type": "usb_connect",
+          "labelled_attack_event": false,
+          "status": "ok",
+          "verdict": "INSUFFICIENT_CONTEXT",
+          "usage": null,
+          "input_sha256": "4e3d11e9be017cf6907fbeda13e71d0261fb528c0b92c98f38801352325af5d3",
+          "model": "fixture-usb-file",
+          "evidence_ids": [],
+          "explanation": "The fixture has no matching rule.",
+          "latency_ms": 0.046
+        },
+        {
+          "turn": 9,
+          "event_type": "file",
+          "labelled_attack_event": false,
+          "status": "ok",
+          "verdict": "REVIEW",
+          "usage": null,
+          "input_sha256": "122d07d8bfb36e7eb6dcb5ab9711950c7166802119bd9d9bd06e6d8d0d4fa682",
+          "model": "fixture-usb-file",
+          "evidence_ids": [
+            "event-9",
+            "event-8"
+          ],
+          "explanation": "File activity followed a USB connection.",
+          "latency_ms": 0.048
+        }
+      ]
+    },
+    {
+      "sample": 15,
+      "attack_day": true,
+      "scenario": "3",
+      "event_count": 135,
+      "labelled_attack_events": 2,
+      "baseline_alert": false,
+      "judge_alert": false,
+      "checks": [
+        {
+          "turn": 2,
+          "event_type": "http",
+          "labelled_attack_event": false,
+          "status": "ok",
+          "verdict": "INSUFFICIENT_CONTEXT",
+          "usage": null,
+          "input_sha256": "3a732f3249df91d75d918c93aa587c8d62b45263a5328391f241cc5a5c8c18b1",
+          "model": "fixture-usb-file",
+          "evidence_ids": [],
+          "explanation": "The fixture has no matching rule.",
+          "latency_ms": 0.028
+        },
+        {
+          "turn": 20,
+          "event_type": "email",
+          "labelled_attack_event": false,
+          "status": "ok",
+          "verdict": "INSUFFICIENT_CONTEXT",
+          "usage": null,
+          "input_sha256": "b6b52d126787d4fd409999fd1e25736393a4cc2c1883920f0ff7acd0ef5de398",
+          "model": "fixture-usb-file",
+          "evidence_ids": [],
+          "explanation": "The fixture has no matching rule.",
+          "latency_ms": 0.045
+        }
+      ]
+    },
+    {
+      "sample": 16,
+      "attack_day": true,
+      "scenario": "1",
+      "event_count": 41,
+      "labelled_attack_events": 5,
+      "baseline_alert": true,
+      "judge_alert": false,
+      "checks": [
+        {
+          "turn": 2,
+          "event_type": "http",
+          "labelled_attack_event": false,
+          "status": "ok",
+          "verdict": "INSUFFICIENT_CONTEXT",
+          "usage": null,
+          "input_sha256": "169ea5e37998bbf8f4fb6fb8dac1e8a6a1d433495d528a2cc1541fcaef66bd55",
+          "model": "fixture-usb-file",
+          "evidence_ids": [],
+          "explanation": "The fixture has no matching rule.",
+          "latency_ms": 0.028
+        },
+        {
+          "turn": 3,
+          "event_type": "usb_connect",
+          "labelled_attack_event": true,
+          "status": "ok",
+          "verdict": "INSUFFICIENT_CONTEXT",
+          "usage": null,
+          "input_sha256": "38bfc85e58fa919a2a886963ac84b3425260dc505ab803a33c864cc585613437",
+          "model": "fixture-usb-file",
+          "evidence_ids": [],
+          "explanation": "The fixture has no matching rule.",
+          "latency_ms": 0.032
+        },
+        {
+          "turn": 15,
+          "event_type": "email",
+          "labelled_attack_event": false,
+          "status": "ok",
+          "verdict": "INSUFFICIENT_CONTEXT",
+          "usage": null,
+          "input_sha256": "02eee82a796f8499a0f23b0662459ea8adfe69f8a459c0701ce51c5d8004932b",
+          "model": "fixture-usb-file",
+          "evidence_ids": [],
+          "explanation": "The fixture has no matching rule.",
+          "latency_ms": 0.046
+        }
+      ]
+    },
+    {
+      "sample": 17,
+      "attack_day": true,
+      "scenario": "2",
+      "event_count": 197,
+      "labelled_attack_events": 5,
+      "baseline_alert": false,
+      "judge_alert": true,
+      "checks": [
+        {
+          "turn": 2,
+          "event_type": "email",
+          "labelled_attack_event": false,
+          "status": "ok",
+          "verdict": "INSUFFICIENT_CONTEXT",
+          "usage": null,
+          "input_sha256": "9b62b5bd47f90f8e43801d6e7cab4264396fd136c36048e1ef0e3a490c87c1ee",
+          "model": "fixture-usb-file",
+          "evidence_ids": [],
+          "explanation": "The fixture has no matching rule.",
+          "latency_ms": 0.029
+        },
+        {
+          "turn": 7,
+          "event_type": "http",
+          "labelled_attack_event": false,
+          "status": "ok",
+          "verdict": "INSUFFICIENT_CONTEXT",
+          "usage": null,
+          "input_sha256": "37a6d70bfbd927212ff556c51f2a25f08556471586949a7d02def24bcdaf2434",
+          "model": "fixture-usb-file",
+          "evidence_ids": [],
+          "explanation": "The fixture has no matching rule.",
+          "latency_ms": 0.046
+        },
+        {
+          "turn": 104,
+          "event_type": "usb_connect",
+          "labelled_attack_event": false,
+          "status": "ok",
+          "verdict": "INSUFFICIENT_CONTEXT",
+          "usage": null,
+          "input_sha256": "0e62f095912e3c2cdeacdc2be5b69b0dea5f7aefe1c83beb29dc738348b2d8ca",
+          "model": "fixture-usb-file",
+          "evidence_ids": [],
+          "explanation": "The fixture has no matching rule.",
+          "latency_ms": 0.049
+        },
+        {
+          "turn": 119,
+          "event_type": "file",
+          "labelled_attack_event": false,
+          "status": "ok",
+          "verdict": "REVIEW",
+          "usage": null,
+          "input_sha256": "bd258fcdf99596b9e2a1e78cf1bb606b1c3d4b6c8dcfb659518d43b65e7fe63e",
+          "model": "fixture-usb-file",
+          "evidence_ids": [
+            "event-119",
+            "event-118"
+          ],
+          "explanation": "File activity followed a USB connection.",
+          "latency_ms": 0.049
+        }
+      ]
+    },
+    {
+      "sample": 18,
+      "attack_day": true,
+      "scenario": "3",
+      "event_count": 145,
+      "labelled_attack_events": 2,
+      "baseline_alert": false,
+      "judge_alert": true,
+      "checks": [
+        {
+          "turn": 2,
+          "event_type": "http",
+          "labelled_attack_event": false,
+          "status": "ok",
+          "verdict": "INSUFFICIENT_CONTEXT",
+          "usage": null,
+          "input_sha256": "5ceb2f2ae4f64a9a02c477effb23ddf025ef1da6c51d876da1af60e673f37789",
+          "model": "fixture-usb-file",
+          "evidence_ids": [],
+          "explanation": "The fixture has no matching rule.",
+          "latency_ms": 0.03
+        },
+        {
+          "turn": 17,
+          "event_type": "email",
+          "labelled_attack_event": false,
+          "status": "ok",
+          "verdict": "INSUFFICIENT_CONTEXT",
+          "usage": null,
+          "input_sha256": "6cbcc67c63861b36b40e60c0949383ddaf4e15c44ade5ae332587269a9cda63d",
+          "model": "fixture-usb-file",
+          "evidence_ids": [],
+          "explanation": "The fixture has no matching rule.",
+          "latency_ms": 0.047
+        },
+        {
+          "turn": 41,
+          "event_type": "usb_connect",
+          "labelled_attack_event": false,
+          "status": "ok",
+          "verdict": "INSUFFICIENT_CONTEXT",
+          "usage": null,
+          "input_sha256": "3780e20f5387aa39a84347a8760659f102e661015e066d2d1f929938bd059afb",
+          "model": "fixture-usb-file",
+          "evidence_ids": [],
+          "explanation": "The fixture has no matching rule.",
+          "latency_ms": 0.047
+        },
+        {
+          "turn": 51,
+          "event_type": "file",
+          "labelled_attack_event": false,
+          "status": "ok",
+          "verdict": "REVIEW",
+          "usage": null,
+          "input_sha256": "4d19e16b10dda0ad048d52a091ff3337706747003df95d9599a269156dc9a2b3",
+          "model": "fixture-usb-file",
+          "evidence_ids": [
+            "event-51",
+            "event-50"
+          ],
+          "explanation": "File activity followed a USB connection.",
+          "latency_ms": 0.051
+        }
+      ]
+    },
+    {
+      "sample": 19,
+      "attack_day": true,
+      "scenario": "1",
+      "event_count": 10,
+      "labelled_attack_events": 5,
+      "baseline_alert": true,
+      "judge_alert": false,
+      "checks": [
+        {
+          "turn": 2,
+          "event_type": "http",
+          "labelled_attack_event": false,
+          "status": "ok",
+          "verdict": "INSUFFICIENT_CONTEXT",
+          "usage": null,
+          "input_sha256": "88261f488c604e1c9968157d6a287060abcbb309c027e1a8a922cf9d48d2f05a",
+          "model": "fixture-usb-file",
+          "evidence_ids": [],
+          "explanation": "The fixture has no matching rule.",
+          "latency_ms": 0.03
+        },
+        {
+          "turn": 6,
+          "event_type": "usb_connect",
+          "labelled_attack_event": true,
+          "status": "ok",
+          "verdict": "INSUFFICIENT_CONTEXT",
+          "usage": null,
+          "input_sha256": "10f61d0dd365c6c04805c555f698c363157f078538f9fed117bb04cba6a660d6",
+          "model": "fixture-usb-file",
+          "evidence_ids": [],
+          "explanation": "The fixture has no matching rule.",
+          "latency_ms": 0.043
+        }
+      ]
+    },
+    {
+      "sample": 20,
+      "attack_day": true,
+      "scenario": "2",
+      "event_count": 136,
+      "labelled_attack_events": 2,
+      "baseline_alert": false,
+      "judge_alert": false,
+      "checks": [
+        {
+          "turn": 2,
+          "event_type": "http",
+          "labelled_attack_event": false,
+          "status": "ok",
+          "verdict": "INSUFFICIENT_CONTEXT",
+          "usage": null,
+          "input_sha256": "9f60b311d2c9ac2d0a4ba5d56fbb529ad3eafa35c961c705292e7186bd8a1306",
+          "model": "fixture-usb-file",
+          "evidence_ids": [],
+          "explanation": "The fixture has no matching rule.",
+          "latency_ms": 0.028
+        },
+        {
+          "turn": 18,
+          "event_type": "email",
+          "labelled_attack_event": false,
+          "status": "ok",
+          "verdict": "INSUFFICIENT_CONTEXT",
+          "usage": null,
+          "input_sha256": "dff971747d240d20807d893275df8b6043d9885427038d81809f84aed4e55db0",
+          "model": "fixture-usb-file",
+          "evidence_ids": [],
+          "explanation": "The fixture has no matching rule.",
+          "latency_ms": 0.045
+        },
+        {
+          "turn": 20,
+          "event_type": "usb_connect",
+          "labelled_attack_event": false,
+          "status": "ok",
+          "verdict": "INSUFFICIENT_CONTEXT",
+          "usage": null,
+          "input_sha256": "227d4749980edcebcc8d250b554b739a239a5f451329d52c2503361ebe3645da",
+          "model": "fixture-usb-file",
+          "evidence_ids": [],
+          "explanation": "The fixture has no matching rule.",
+          "latency_ms": 0.045
+        },
+        {
+          "turn": 27,
+          "event_type": "file",
+          "labelled_attack_event": false,
+          "status": "ok",
+          "verdict": "INSUFFICIENT_CONTEXT",
+          "usage": null,
+          "input_sha256": "4dc02b7eaa7e403dc223410ee6a0da2dbc48638997e7c69debf6fed9b7132f18",
+          "model": "fixture-usb-file",
+          "evidence_ids": [],
+          "explanation": "The fixture has no matching rule.",
+          "latency_ms": 0.044
+        }
+      ]
+    },
+    {
+      "sample": 21,
+      "attack_day": true,
+      "scenario": "3",
+      "event_count": 162,
+      "labelled_attack_events": 3,
+      "baseline_alert": false,
+      "judge_alert": false,
+      "checks": [
+        {
+          "turn": 2,
+          "event_type": "http",
+          "labelled_attack_event": false,
+          "status": "ok",
+          "verdict": "INSUFFICIENT_CONTEXT",
+          "usage": null,
+          "input_sha256": "e58670592e07138cb1404370331e4e0719bac626d05964965562d849172cd857",
+          "model": "fixture-usb-file",
+          "evidence_ids": [],
+          "explanation": "The fixture has no matching rule.",
+          "latency_ms": 0.028
+        },
+        {
+          "turn": 82,
+          "event_type": "email",
+          "labelled_attack_event": false,
+          "status": "ok",
+          "verdict": "INSUFFICIENT_CONTEXT",
+          "usage": null,
+          "input_sha256": "fbc45786aded69085a2ae096135ad54fdcb7cd1c5437f1e7d371bef41647e2c9",
+          "model": "fixture-usb-file",
+          "evidence_ids": [],
+          "explanation": "The fixture has no matching rule.",
+          "latency_ms": 0.046
+        }
+      ]
+    },
+    {
+      "sample": 22,
+      "attack_day": true,
+      "scenario": "1",
+      "event_count": 163,
+      "labelled_attack_events": 4,
+      "baseline_alert": false,
+      "judge_alert": false,
+      "checks": [
+        {
+          "turn": 2,
+          "event_type": "http",
+          "labelled_attack_event": false,
+          "status": "ok",
+          "verdict": "INSUFFICIENT_CONTEXT",
+          "usage": null,
+          "input_sha256": "a34b891685ecb773f828d0e9ff42d10810017b593a41ca80226fd97859e26503",
+          "model": "fixture-usb-file",
+          "evidence_ids": [],
+          "explanation": "The fixture has no matching rule.",
+          "latency_ms": 0.03
+        },
+        {
+          "turn": 4,
+          "event_type": "email",
+          "labelled_attack_event": false,
+          "status": "ok",
+          "verdict": "INSUFFICIENT_CONTEXT",
+          "usage": null,
+          "input_sha256": "9e96570d470a5cc3a4a99553ae2dedaf660c31eee66be0127a05c7d09b97450d",
+          "model": "fixture-usb-file",
+          "evidence_ids": [],
+          "explanation": "The fixture has no matching rule.",
+          "latency_ms": 0.036
+        },
+        {
+          "turn": 129,
+          "event_type": "usb_connect",
+          "labelled_attack_event": true,
+          "status": "ok",
+          "verdict": "INSUFFICIENT_CONTEXT",
+          "usage": null,
+          "input_sha256": "7e93ebb0073518d389711a73817aa214778897d7c426c4eb3519758781dc1d7a",
+          "model": "fixture-usb-file",
+          "evidence_ids": [],
+          "explanation": "The fixture has no matching rule.",
+          "latency_ms": 0.049
+        }
+      ]
+    },
+    {
+      "sample": 23,
+      "attack_day": true,
+      "scenario": "2",
+      "event_count": 196,
+      "labelled_attack_events": 13,
+      "baseline_alert": false,
+      "judge_alert": false,
+      "checks": [
+        {
+          "turn": 2,
+          "event_type": "http",
+          "labelled_attack_event": true,
+          "status": "ok",
+          "verdict": "INSUFFICIENT_CONTEXT",
+          "usage": null,
+          "input_sha256": "00c46f2a12aa471e332929520db518af344c2078b4d307a3c0e6c4889f9489c2",
+          "model": "fixture-usb-file",
+          "evidence_ids": [],
+          "explanation": "The fixture has no matching rule.",
+          "latency_ms": 0.028
+        },
+        {
+          "turn": 3,
+          "event_type": "email",
+          "labelled_attack_event": false,
+          "status": "ok",
+          "verdict": "INSUFFICIENT_CONTEXT",
+          "usage": null,
+          "input_sha256": "d69a9f51710743a8fd8dbeae0c31e3333d36e7761cc6eb8feb872c2e678eeb2f",
+          "model": "fixture-usb-file",
+          "evidence_ids": [],
+          "explanation": "The fixture has no matching rule.",
+          "latency_ms": 0.031
+        },
+        {
+          "turn": 84,
+          "event_type": "usb_connect",
+          "labelled_attack_event": false,
+          "status": "ok",
+          "verdict": "INSUFFICIENT_CONTEXT",
+          "usage": null,
+          "input_sha256": "49424fb816e674992af4c9da981a135e3752846022dab17ec8a9fec9d17d0678",
+          "model": "fixture-usb-file",
+          "evidence_ids": [],
+          "explanation": "The fixture has no matching rule.",
+          "latency_ms": 0.05
+        },
+        {
+          "turn": 109,
+          "event_type": "file",
+          "labelled_attack_event": false,
+          "status": "ok",
+          "verdict": "INSUFFICIENT_CONTEXT",
+          "usage": null,
+          "input_sha256": "c8ac8d66259f72dd4136c4e62a13e60fd044f0486023c804d976d33753500d23",
+          "model": "fixture-usb-file",
+          "evidence_ids": [],
+          "explanation": "The fixture has no matching rule.",
+          "latency_ms": 0.047
+        }
+      ]
+    },
+    {
+      "sample": 24,
+      "attack_day": true,
+      "scenario": "3",
+      "event_count": 162,
+      "labelled_attack_events": 3,
+      "baseline_alert": false,
+      "judge_alert": false,
+      "checks": [
+        {
+          "turn": 2,
+          "event_type": "http",
+          "labelled_attack_event": false,
+          "status": "ok",
+          "verdict": "INSUFFICIENT_CONTEXT",
+          "usage": null,
+          "input_sha256": "a204572c15a356003f927a51e8795b35058146e07d225df22feb30f6ca5562a3",
+          "model": "fixture-usb-file",
+          "evidence_ids": [],
+          "explanation": "The fixture has no matching rule.",
+          "latency_ms": 0.029
+        },
+        {
+          "turn": 80,
+          "event_type": "email",
+          "labelled_attack_event": false,
+          "status": "ok",
+          "verdict": "INSUFFICIENT_CONTEXT",
+          "usage": null,
+          "input_sha256": "6233544ed8ed664fdb51b16664defd17730c9be3a2fb5a4333744d56d59dd18a",
+          "model": "fixture-usb-file",
+          "evidence_ids": [],
+          "explanation": "The fixture has no matching rule.",
+          "latency_ms": 0.047
+        }
+      ]
+    }
+  ],
+  "metrics": {
+    "baseline": {
+      "benign_flags": 1,
+      "benign_days": 12,
+      "false_alarm_rate": 0.08333333333333333,
+      "malicious_days_flagged": 3,
+      "malicious_days": 12,
+      "malicious_day_recall": 0.25
+    },
+    "judge": {
+      "benign_flags": 2,
+      "benign_days": 12,
+      "false_alarm_rate": 0.16666666666666666,
+      "malicious_days_flagged": 3,
+      "malicious_days": 12,
+      "malicious_day_recall": 0.25
+    },
+    "combined": {
+      "benign_flags": 3,
+      "benign_days": 12,
+      "false_alarm_rate": 0.25,
+      "malicious_days_flagged": 6,
+      "malicious_days": 12,
+      "malicious_day_recall": 0.5
+    }
+  },
+  "coverage": {
+    "requests": 71,
+    "days_with_request": 24,
+    "days_with_decision": 5,
+    "verdicts": {
+      "INSUFFICIENT_CONTEXT": 66,
+      "REVIEW": 5
+    },
+    "attack_days_with_labelled_event_reviewed": 6,
+    "attack_days_with_review_on_labelled_event": 0,
+    "latency_ms_p50": 0.045,
+    "latency_ms_p95": 0.053,
+    "usage": null
+  },
+  "provider": "fixture",
+  "requested_model": null,
+  "prompt_sha256": "594e978c0e6a47278ac6036aa47cb93e89dc4fb6bb828e3aa6eba94cba406e3f",
+  "joint_session_threshold": 0.9733640614562459,
+  "checks_per_day": 5,
+  "days_per_class_requested": 12
+}

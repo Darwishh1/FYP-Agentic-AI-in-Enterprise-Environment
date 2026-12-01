@@ -92,3 +92,71 @@ The only change to Layer 1 is two optional record keys (`__target__`,
 simulator records never carry them, so simulator results are unchanged.
 Mapping, splits and caveats are in the `detection/cert/evaluate.py` docstring.
 Includes a role-blind ablation to isolate what per-role baselines contribute.
+
+### CERT adapter corrections (2026-10-26, before real-data scoring)
+
+The official archives were verified against Figshare's published MD5 values:
+`r4.2.tar.bz2` (4,824,287,500 bytes), `cf64caa378acb77cd0c608a5576d998c`;
+`answers.tar.bz2`, `c0c96eaa06915e417504f932756f58d8`. The dataset had retained a
+browser `.crdownload` name despite being complete. It was renamed after verification.
+
+Three evaluation defects were corrected before inspecting any real-data scores:
+
+- Own-PC classification previously used a user's full-history modal PC. It now
+  uses only retained logons at strictly earlier timestamps, with `unknown_pc` at
+  cold start. Events at the same timestamp cannot inform one another.
+- Preparation previously discarded all but the latest LDAP role. All snapshots
+  are now kept, and event-day roles use the latest snapshot effective on or before
+  that day. Missing prior snapshots yield `unknown`, never a future role.
+- The answer key contains 50 malicious events logged under two identities other
+  than the listed insiders. Those identities are excluded from benign splits;
+  their malicious days are evaluated and attributed to the answer-key insider.
+
+The archive contains concatenated bzip2 streams, which Python's tarfile stream
+decompressor rejected with EOFError. A bz2 reader now handles those streams before
+tar parsing. Regression coverage includes the real archive's compression pattern.
+
+Preparation publishes `.partial` outputs only after all five event files, LDAP
+snapshots and every answer-key event ID have been matched. A versioned completion
+manifest records sampling and counts; the evaluation CLI rejects older or
+incomplete datasets and inconsistent sampling claims.
+
+Evaluation reads the compressed corpus twice and retains only selected sessions,
+plus the historical logons needed for causal PC baselines. Optional session caps
+are selected by a deterministic hash before scoring. All positives are retained;
+both variants and all forest seeds use the same benign sample. These limits are
+resource controls, must be recorded with results, and are not detection tuning.
+
+The frozen 18-feature extractor and Isolation Forest implementation are unchanged.
+CERT models are fitted on CERT benign training data; simulator models are not
+reused on the new domain. Thresholds use CERT calibration data only.
+
+The first real-data run is fixed in advance to three forest seeds, both role
+variants, and caps of 2,000 training, 2,000 calibration and 4,000 holdout user-days.
+All malicious user-days are retained. These caps were chosen before scoring
+because the laptop had roughly 3 GB of available RAM. The sampled prevalence and
+actual split sizes are written with the results. No parameter or threshold will
+be adjusted in response to the holdout scores.
+
+### CERT r4.2 results (2026-10-26, frozen Layer 1)
+
+Full tables and per-seed intervals are in `reports/layer1/cert/results.md` and
+`reports/layer1/cert/results.json` (run record in `reports/layer1/cert/RUN.md`).
+
+#### Full uncapped prepared dataset (`16,119` train / `4,939` calib / `5,100` holdout / `986` attack days; `2,688,198` events per variant; prevalence `16.20%`, 3 seeds)
+
+| Variant | ROC-AUC | PR-AUC | Holdout day FPR (`q95` / `q99`) | Malicious days caught (`q95` / `q99`) | Insiders caught (`q95` / `q99`) |
+|---|---:|---:|---:|---:|---:|
+| `role` | 0.540 ± 0.006 | 0.220 ± 0.004 | 6.5% ± 0.2 / 2.4% ± 0.1 | 13.3% ± 0.4 / 6.8% ± 0.1 | **47.3 / 70** · **28.3 / 70** |
+| `role_blind` | 0.611 ± 0.013 | 0.275 ± 0.007 | 2.8% ± 0.2 / 0.5% ± 0.1 | 11.8% ± 0.4 / 6.5% ± 0.1 | 40.3 / 70 · 25.3 / 70 |
+
+Per-scenario breakdown at the default calibrated 5% (`q95`) operating point (uncapped):
+
+- **Scenario 1** (85 malicious days, 30 insiders — after-hours logons, USB, upload to wikileaks.org):
+  `role` catches **82.4% ± 1.0** of days (**27.3 / 30** insiders; **62.4% ± 1.0** days and **23.7 / 30** insiders at `q99`); `role_blind` catches **78.4% ± 1.5** of days (**27.0 / 30** insiders; **36.9% ± 2.0** days and **20.0 / 30** insiders at `q99`). Driven by `tool_surprise`, `hour_surprise`, `unique_tool_ratio`, and `rarity_dev`.
+- **Scenario 2** (861 malicious days, 30 insiders — job-site browsing, then USB data theft over many days):
+  `role` catches **5.4% ± 0.5** of days (**11.0 / 30** insiders); `role_blind` catches **4.0% ± 0.3** of days (**4.3 / 30** insiders). These descriptive counts occur at different achieved overall FPRs (6.5% versus 2.8%). They do not establish superiority at an equal alert budget or a causal mechanism for the difference.
+- **Scenario 3** (40 malicious days, 10 insiders — disgruntled IT admin, keylogger via USB, logs in as supervisor, mass email):
+  `role` catches **35.8% ± 2.4** of days (**9.0 / 10** insiders); `role_blind` catches **37.5% ± 0.0** of days (**9.0 / 10** insiders). With the full training split, per-role conditioning matches `role_blind`'s insider recall on Scenario 3 (`9 / 10`) while outperforming on Scenarios 1 and 2.
+
+*(Earlier low-RAM capped run at `2,000` train / `2,000` calib / `4,000` holdout / `986` attack days, prevalence `19.78%`: `role` ROC-AUC `0.551 ± 0.010`, PR-AUC `0.267 ± 0.005`, `q95` FPR `7.2% ± 0.1`, detection `12.7% ± 0.2`, insiders `44.0 / 70`; `role_blind` ROC-AUC `0.602 ± 0.004`, PR-AUC `0.312 ± 0.002`, `q95` FPR `3.0% ± 0.3`, detection `11.5% ± 0.2`, insiders `40.0 / 70`.)*

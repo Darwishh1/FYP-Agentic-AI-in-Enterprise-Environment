@@ -17,8 +17,9 @@ MAPPING (CERT event -> Layer 1 record)
   LDAP role       -> agent_role   (per-role baselines, the method under test)
   event type      -> tool_name    logon / logoff / usb_connect / usb_disconnect /
                                   file / email / http
-  target          -> logon/logoff: own PC vs other PC (own = the user's modal
-                     logon PC); file: extension; email: internal / mixed /
+  target          -> logon/logoff: own PC vs other PC (own = the modal PC among
+                     strictly earlier retained logons; unknown at cold start);
+                     file: extension; email: internal / mixed /
                      external_only; http: host
   email size      -> bytes_returned;  attachments -> rows_returned
   content length  -> free-text length
@@ -29,7 +30,7 @@ MAPPING (CERT event -> Layer 1 record)
 
 SPLITS (by user, so no user's habits leak across splits)
   non-insider users  hashed 60 / 20 / 20 into train / calib / holdout
-  insiders           only their malicious days are used, as positives. Their
+  insiders and compromised identities: only malicious days are positives. Their
                      other days are excluded: they are neither clean negatives
                      (pre-attack drift is part of several scenarios) nor positives.
 
@@ -54,6 +55,8 @@ import math
 import os
 import sys
 import time
+from bisect import bisect_left, bisect_right
+from itertools import groupby
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 
@@ -92,6 +95,7 @@ class CertRecord:
     result_status: str = "SUCCESS"
     delegation_depth: int = 0
     attack_id: str | None = None
+    attack_owner: str = ""
 
 
 def _split_of(user: str) -> str:
@@ -99,54 +103,96 @@ def _split_of(user: str) -> str:
     return "train" if h < 0.6 else ("calib" if h < 0.8 else "holdout")
 
 
-def load(events_path: str, role_mode: str = "role") -> dict:
+def load(events_path: str, role_mode: str = "role", *, limits: dict | None = None) -> dict:
     """-> {"train", "calib", "holdout", "attack"}: lists of CertRecord in session order."""
-    ldap = {}
-    with open(events_path + ".ldap.csv", newline="") as fh:
+    if role_mode not in ("role", "role_blind"):
+        raise ValueError(f"Unknown role mode: {role_mode}")
+    ldap = defaultdict(list)
+    with open(events_path + ".ldap.csv", encoding="utf-8", newline="") as fh:
         for row in csv.DictReader(fh):
-            ldap[row["user"]] = row["role"] or row["functional_unit"] or "unknown"
+            effective = row["snapshot"]
+            if len(effective) == 7:
+                effective += "-01"
+            ldap[row["user"]].append((effective, row["role"] or row["functional_unit"] or "unknown"))
+    for snapshots in ldap.values():
+        snapshots.sort()
     insiders = set()
     with open(events_path + ".insiders.csv", newline="") as fh:
         for row in csv.DictReader(fh):
             insiders.add(row["user"].strip())
 
-    rows = []
-    logon_pcs: dict = defaultdict(Counter)
-    with gzip.open(events_path, "rt", newline="") as fh:
-        for r in csv.DictReader(fh):
-            rows.append(r)
-            if r["tool"] == "logon":
-                logon_pcs[r["user"]][r["target"]] += 1
-    own_pc = {u: c.most_common(1)[0][0] for u, c in logon_pcs.items()}
-
-    mal_sessions = {r["session"] for r in rows if r["is_attack"] == "1"}
-    by_session: dict = defaultdict(list)
-    for r in rows:
-        by_session[r["session"]].append(r)
+    sessions = {}
+    logons = defaultdict(list)
+    excluded_users = set(insiders)
+    with gzip.open(events_path, "rt", encoding="utf-8", newline="") as fh:
+        for row in csv.DictReader(fh):
+            session = sessions.setdefault(row["session"], {
+                "user": row["user"], "date": row["date"], "attack": False,
+                "scenario": "", "owner": ""})
+            if row["is_attack"] == "1":
+                session.update(attack=True, scenario=row["scenario"], owner=row.get("attack_owner", ""))
+                excluded_users.add(row["user"])
+            if row["tool"] == "logon":
+                logons[row["user"]].append(((row["date"], int(row["secs"])), row["target"]))
 
     out = {"train": [], "calib": [], "holdout": [], "attack": []}
-    for sid in sorted(by_session):
-        evs = sorted(by_session[sid], key=lambda r: int(r["secs"]))
-        user = evs[0]["user"]
-        if user in insiders:
-            if sid not in mal_sessions:
+    selected = {split: [] for split in out}
+    for session_id, session in sessions.items():
+        split = "attack" if session["attack"] else (
+            None if session["user"] in excluded_users else _split_of(session["user"]))
+        if split is not None:
+            selected[split].append(session_id)
+    split_of_session = {}
+    for split, session_ids in selected.items():
+        cap = (limits or {}).get(split)
+        if cap is not None and split != "attack":
+            if cap < 1:
+                raise ValueError("Session limits must be positive.")
+            session_ids = sorted(session_ids, key=lambda value: hashlib.blake2b(
+                value.encode(), digest_size=8).digest())[:cap]
+        split_of_session.update((session_id, split) for session_id in session_ids)
+    pc_history = {}
+    for user, events in logons.items():
+        counts = Counter()
+        times, modes = [], []
+        for instant, group in groupby(sorted(events, key=lambda event: event[0]), key=lambda event: event[0]):
+            counts.update(pc for _, pc in group)
+            times.append(instant)
+            modes.append(counts.most_common(1)[0][0])
+        pc_history[user] = (times, modes)
+    del logons
+
+    with gzip.open(events_path, "rt", encoding="utf-8", newline="") as fh:
+        for event in csv.DictReader(fh):
+            sid = event["session"]
+            split = split_of_session.get(sid)
+            if split is None:
                 continue
-            split = "attack"
-        else:
-            split = _split_of(user)
-        role = "ALL" if role_mode == "role_blind" else ldap.get(user, "unknown")
-        scen = next((e["scenario"] for e in evs if e["scenario"]), "")
-        for i, e in enumerate(evs):
-            target = e["target"]
-            if e["tool"] in ("logon", "logoff"):
-                target = "own_pc" if target == own_pc.get(user) else "other_pc"
+            session = sessions[sid]
+            user = session["user"]
+            snapshots = ldap.get(user, [])
+            snapshot_index = bisect_right([date for date, _ in snapshots], session["date"]) - 1
+            role = "ALL" if role_mode == "role_blind" else (
+                snapshots[snapshot_index][1] if snapshot_index >= 0 else "unknown")
+            target = event["target"]
+            if event["tool"] in ("logon", "logoff"):
+                times, modes = pc_history.get(user, ([], []))
+                prior = bisect_left(times, (event["date"], int(event["secs"]))) - 1
+                target = "unknown_pc" if prior < 0 else (
+                    "own_pc" if target == modes[prior] else "other_pc")
             out[split].append(CertRecord(
-                session_id=sid, turn_index=i + 1, agent_role=role, tool_name=e["tool"],
-                args_raw={"__target__": target, "__text_len__": int(e["text_len"])},
-                sim_hour=int(e["hour"]), sim_time_seconds=float(e["secs"]),
-                bytes_returned=int(e["nbytes"]), rows_returned=int(e["nrows"]),
-                is_attack=e["is_attack"] == "1", user=user, scenario=scen,
-                attack_id=f"CERT-{scen}" if e["is_attack"] == "1" else None))
+                session_id=sid, turn_index=0, agent_role=role, tool_name=event["tool"],
+                args_raw={"__target__": target, "__text_len__": int(event["text_len"])},
+                sim_hour=int(event["hour"]), sim_time_seconds=float(event["secs"]),
+                bytes_returned=int(event["nbytes"]), rows_returned=int(event["nrows"]),
+                is_attack=event["is_attack"] == "1", user=user, scenario=session["scenario"],
+                attack_id=f"CERT-{session['scenario']}" if event["is_attack"] == "1" else None,
+                attack_owner=session["owner"]))
+    for records in out.values():
+        records.sort(key=lambda record: (record.session_id, record.sim_time_seconds))
+        for _, group in groupby(records, key=lambda record: record.session_id):
+            for turn, record in enumerate(group, 1):
+                record.turn_index = turn
     return out
 
 
@@ -159,10 +205,18 @@ def _subsample_sessions(records, max_sessions: int, seed: int):
 
 
 def evaluate_once(data: dict, seed: int, max_train_sessions: int) -> dict:
+    if any(not data[split] for split in ("train", "calib", "holdout", "attack")):
+        raise ValueError("CERT evaluation requires non-empty train, calibration, holdout and attack splits.")
+    users = {split: {record.user for record in records} for split, records in data.items()}
+    splits = list(users)
+    for index, split in enumerate(splits):
+        for other in splits[index + 1:]:
+            if users[split] & users[other]:
+                raise ValueError(f"User leakage between {split} and {other}.")
+    if any(record.is_attack for split in ("train", "calib", "holdout") for record in data[split]):
+        raise ValueError("Malicious records must never enter benign CERT splits.")
     train = _subsample_sessions(data["train"], max_train_sessions, seed)
     calib, holdout, attack = data["calib"], data["holdout"], data["attack"]
-    for r in calib:                          # fit() refuses attack-labelled records,
-        assert not r.is_attack               # and so should we
     det = Layer1Detector(seed=seed).fit(train, calib)
 
     raw_c, _ = det.score_records(calib)
@@ -174,7 +228,7 @@ def evaluate_once(data: dict, seed: int, max_train_sessions: int) -> dict:
     neg = _session_max(holdout, raw_h)
     pos = _session_max(attack, raw_a)
     scen_of = {r.session_id: r.scenario for r in attack}
-    user_of = {r.session_id: r.user for r in attack}
+    user_of = {r.session_id: r.attack_owner or r.user for r in attack}
 
     res = {"seed": seed, "n_train_sessions": len({r.session_id for r in train}),
            "n_calib_sessions": len(calib_max), "n_holdout_sessions": len(neg),
@@ -201,6 +255,7 @@ def evaluate_once(data: dict, seed: int, max_train_sessions: int) -> dict:
         caught_users = {user_of[s_] for s_, f in flagged.items() if f}
         res["operating_points"][name] = {
             "holdout_day_fpr": float(np.mean([v > t for v in neg.values()])),
+            "holdout_day_ci95": wilson(sum(v > t for v in neg.values()), len(neg)),
             "day_detection": k_all / len(pos), "day_ci95": wilson(k_all, len(pos)),
             "insiders": len(all_users), "insiders_caught": len(caught_users),
             "per_scenario": per_scen,
@@ -260,6 +315,13 @@ def to_markdown(results: dict, meta: dict) -> str:
          f"- Users: train / calib / holdout split by user hash (60/20/20); insiders contribute malicious days only.",
          f"- Seeds: {meta['seeds']}; training sessions capped at {meta['max_train_sessions']:,} user-days per seed.",
          f"- Sessions per run: {meta['sizes']}.", ""]
+    if "session_limits" in meta:
+        L += [f"- Session caps fixed before scoring: {meta['session_limits']}; all malicious days retained.",
+              "  Benign days are selected by a fixed hash rank, shared by both variants and all forest seeds.", ""]
+    L += ["- LDAP roles use the latest snapshot effective on or before each event day.",
+          "- Own-PC baselines use strictly earlier retained logons; unseen users start with unknown_pc.",
+          "- Compromised identities are excluded from benign splits; insider counts use answer-key attribution.",
+          "- Models are fitted afresh on CERT benign training data using the frozen Layer 1 design.", ""]
     for variant, summ in results.items():
         L += [f"## Variant: `{variant}`", "",
               f"ROC-AUC {summ['roc_auc'][0]:.3f} ± {summ['roc_auc'][1]:.3f} · "
@@ -292,15 +354,34 @@ def main() -> int:
     ap.add_argument("--events", default=os.path.join("data", "cert", "r42_events.csv.gz"))
     ap.add_argument("--seeds", type=int, default=3)
     ap.add_argument("--max-train-sessions", type=int, default=8000)
-    ap.add_argument("--keep", type=float, default=1 / 12, help="what prepare.py used (for the report)")
+    ap.add_argument("--max-calib-sessions", type=int, default=None)
+    ap.add_argument("--max-holdout-sessions", type=int, default=None)
+    ap.add_argument("--keep", type=float, default=None, help="Optional check against preparation metadata.")
     ap.add_argument("--variants", default="role,role_blind")
     ap.add_argument("--out-dir", default=os.path.join("reports", "layer1", "cert"))
     a = ap.parse_args()
+    if a.seeds < 1 or a.max_train_sessions < 1:
+        ap.error("seeds and max-train-sessions must be positive")
+    metadata_path = a.events + ".meta.json"
+    if not os.path.exists(metadata_path):
+        ap.error("Missing preparation metadata. Regenerate events with the corrected prepare.py.")
+    with open(metadata_path, encoding="utf-8") as metadata_file:
+        prepared = json.load(metadata_file)
+    if prepared.get("format_version") != 2 or not prepared.get("complete"):
+        ap.error("CERT preparation is incomplete or uses an obsolete format; regenerate events.")
+    if prepared["counts"]["matched_attack_ids"] != prepared["counts"]["malicious_events"]:
+        ap.error("The prepared dataset does not cover every answer-key event.")
+    if a.keep is not None and not math.isclose(a.keep, prepared["keep"]):
+        ap.error("--keep disagrees with the actual sampling recorded during preparation.")
 
+    limits = {"train": a.max_train_sessions, "calib": a.max_calib_sessions,
+              "holdout": a.max_holdout_sessions}
+    if any(value is not None and value < 1 for value in limits.values()):
+        ap.error("session limits must be positive")
     results, raw, sizes = {}, {}, None
     for variant in a.variants.split(","):
         t0 = time.time()
-        data = load(a.events, variant)
+        data = load(a.events, variant, limits=limits)
         sizes = {k: len({r.session_id for r in v}) for k, v in data.items()}
         print(f"[{variant}] loaded {sum(len(v) for v in data.values()):,} events, sessions {sizes} "
               f"({time.time() - t0:.0f}s)", flush=True)
@@ -315,11 +396,15 @@ def main() -> int:
             runs.append(r)
         results[variant] = summarise(runs)
         raw[variant] = runs
-    meta = {"keep": a.keep, "seeds": a.seeds, "max_train_sessions": a.max_train_sessions, "sizes": sizes}
+        del data
+    meta = {"keep": prepared["keep"], "seeds": a.seeds,
+            "max_train_sessions": a.max_train_sessions, "sizes": sizes,
+            "preparation": prepared, "session_limits": limits,
+            "session_selection": "fixed blake2b rank, independent of labels and forest seed"}
     os.makedirs(a.out_dir, exist_ok=True)
-    with open(os.path.join(a.out_dir, "results.json"), "w") as fh:
+    with open(os.path.join(a.out_dir, "results.json"), "w", encoding="utf-8") as fh:
         json.dump({"meta": meta, "summary": results, "runs": raw}, fh, indent=1)
-    with open(os.path.join(a.out_dir, "results.md"), "w") as fh:
+    with open(os.path.join(a.out_dir, "results.md"), "w", encoding="utf-8") as fh:
         fh.write(to_markdown(results, meta))
     print(f"wrote {a.out_dir}/results.md and results.json")
     return 0

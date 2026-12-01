@@ -13,6 +13,7 @@ agents:
     can_delegate_to: [orchestrator]
 
   finance_agent:
+    after_hours_action: review
     allowed_tools: [db_query, call_payment_api, send_email]
     db_schemas: [finance, accounts]
     privilege_level: "HIGH"
