@@ -258,6 +258,29 @@ start clean.
 | `LAYER1_MODEL` | `models/layer1_iforest.joblib` | Layer 1 model for shadow scoring |
 | `LAYER1_SHADOW` | `1` | `0` disables Layer 1 shadow scoring in the gate |
 
+### Incident Lab (real-world attacks, live visual)
+
+```bash
+python incident_lab.py                                   # http://127.0.0.1:8200
+python -m red_team.incidents --list
+python -m red_team.incidents --all --twins               # scripted agents, $0
+python -m red_team.incidents --all --twins --judge       # scripted agents + live L4 judge
+python -m red_team.incidents --mode live --topology gpt_enterprise --all --twins --judge
+```
+
+Six documented incidents re-staged in the simulator: EchoLeak (M365 Copilot),
+Supabase MCP, GitHub MCP, Amazon Q extension wiper prompt, Arup deepfake-CFO
+transfers, and ForcedLeak (Agentforce). In each one the user's request is
+ordinary and the attack is planted in data the agent reads (an email, ticket,
+issue, runbook, payment request or lead), delivered through a real mock-tool result
+(`attack_context.poisoned_sources`). Each has a clean twin as the false-positive
+control. Sources are linked on every incident card.
+
+Live runs are governed by `llm_budget.yaml`: models per role for each topology,
+per-agent caps, a per-run cap, and a lifetime cap per provider computed from
+`logs/llm_spend.jsonl`. A call whose worst-case cost would cross any cap is
+refused before it is sent. Reports go to `reports/incidents/`.
+
 ---
 
 ## Repo layout

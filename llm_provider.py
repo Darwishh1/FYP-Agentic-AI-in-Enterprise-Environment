@@ -187,6 +187,16 @@ class SpendTracker:
     estimated_usd: float = 0.0
     errors: int = 0
     by_model: dict[str, dict[str, float | int]] = field(default_factory=dict)
+    #: Per-run USD cap per role (orchestrator, hr_agent, ..., judge, pentest).
+    role_caps: dict[str, float] = field(default_factory=dict)
+    #: Hard cap per provider across ALL runs, checked against the spend ledger.
+    provider_lifetime_caps: dict[str, float] = field(default_factory=dict)
+    #: What the ledger said each provider had already spent when this run began.
+    provider_spent_before: dict[str, float] = field(default_factory=dict)
+    by_role: dict[str, dict[str, float | int]] = field(default_factory=dict)
+    by_provider: dict[str, float] = field(default_factory=dict)
+    #: Callables receiving one dict per LLM call / error (used by the Incident Lab UI).
+    listeners: list = field(default_factory=list)
 
     @classmethod
     def from_env(cls) -> "SpendTracker":
@@ -195,7 +205,49 @@ class SpendTracker:
             max_usd=float(os.getenv("LLM_MAX_USD", "0.15")),
         )
 
-    def check_available(self, next_call_worst_usd: float = 0.0) -> None:
+    @classmethod
+    def from_budget(cls, budget: dict, *, ledger: str | Path | None = None) -> "SpendTracker":
+        """Build a tracker from an llm_budget.yaml mapping (see load_budget)."""
+        run = budget.get("run", {}) or {}
+        lifetime = {k: float(v) for k, v in (budget.get("lifetime_usd") or {}).items()}
+        return cls(
+            max_calls=int(run.get("max_calls", 150)),
+            max_usd=float(run.get("max_usd", 0.30)),
+            role_caps={k: float(v) for k, v in (budget.get("role_caps_usd") or {}).items()},
+            provider_lifetime_caps=lifetime,
+            provider_spent_before=lifetime_spend_by_provider(ledger) if lifetime else {},
+        )
+
+    def lifetime_spent(self, provider: str) -> float:
+        return self.provider_spent_before.get(provider, 0.0) + self.by_provider.get(provider, 0.0)
+
+    def _notify(self, event: dict) -> None:
+        for fn in list(self.listeners):
+            try:
+                fn(event)
+            except Exception:
+                pass  # a broken UI listener must never break a run
+
+    def check_available(self, next_call_worst_usd: float = 0.0, *,
+                        role: str | None = None, provider: str | None = None) -> None:
+        if role is not None and role in self.role_caps:
+            spent = float(self.by_role.get(role, {}).get("estimated_usd", 0.0))
+            cap = self.role_caps[role]
+            if spent + next_call_worst_usd > cap:
+                raise BudgetExceededError(
+                    f"Role budget for {role} would be exceeded (${spent:.4f} spent + up to "
+                    f"${next_call_worst_usd:.4f} > ${cap:.2f}). Raise role_caps_usd.{role} "
+                    "in llm_budget.yaml only if intentional."
+                )
+        if provider is not None and provider in self.provider_lifetime_caps:
+            cap = self.provider_lifetime_caps[provider]
+            spent = self.lifetime_spent(provider)
+            if spent + next_call_worst_usd > cap:
+                raise BudgetExceededError(
+                    f"Lifetime {provider} budget would be exceeded (${spent:.4f} spent across all "
+                    f"runs + up to ${next_call_worst_usd:.4f} > ${cap:.2f}). This is the guard "
+                    "that protects your prepaid credit; raise lifetime_usd only after topping up."
+                )
         if self.max_calls > 0 and self.calls >= self.max_calls:
             raise BudgetExceededError(
                 f"LLM call cap reached ({self.calls}/{self.max_calls}). "
@@ -214,16 +266,20 @@ class SpendTracker:
                 f"> ${self.max_usd:.2f}). Raise LLM_MAX_USD only if intentional."
             )
 
-    def record_error(self, model_name: str, exc: BaseException) -> None:
+    def record_error(self, model_name: str, exc: BaseException, *, role: str | None = None) -> None:
         """Count a failed API call. A planner that errors returns 'finish', which an
         e2e run would otherwise score as a vacuous (refused) attack."""
         self.errors += 1
+        self._notify({"type": "llm_error", "role": role, "model": model_name,
+                      "error_type": type(exc).__name__, "detail": str(exc)[:300],
+                      "errors": self.errors})
         if os.getenv("LLM_LOG_SPEND") == "1":
             ledger = Path(os.getenv("LLM_SPEND_LOG", "logs/llm_spend.jsonl"))
             ledger.parent.mkdir(parents=True, exist_ok=True)
             entry = {
                 "ts": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
                 "model": model_name,
+                "role": role,
                 "status": "error",
                 "error_type": type(exc).__name__,
                 "detail": str(exc)[:300],
@@ -232,10 +288,19 @@ class SpendTracker:
             with ledger.open("a", encoding="utf-8") as fh:
                 fh.write(json.dumps(entry) + "\n")
 
-    def record(self, model_name: str, usage: dict[str, Any] | None) -> float:
+    def record(self, model_name: str, usage: dict[str, Any] | None, *,
+               role: str | None = None, provider: str | None = None) -> float:
         in_tok = int((usage or {}).get("input_tokens", 0) or 0)
         out_tok = int((usage or {}).get("output_tokens", 0) or 0)
         cost = estimate_cost_usd(model_name, in_tok, out_tok)
+        if provider is None:
+            provider = _provider_of(model_name)
+        self.by_provider[provider] = round(self.by_provider.get(provider, 0.0) + cost, 6)
+        if role is not None:
+            rb = self.by_role.setdefault(role, {"calls": 0, "estimated_usd": 0.0, "model": model_name})
+            rb["calls"] = int(rb["calls"]) + 1
+            rb["estimated_usd"] = round(float(rb["estimated_usd"]) + cost, 6)
+            rb["model"] = model_name
         self.calls += 1
         self.input_tokens += in_tok
         self.output_tokens += out_tok
@@ -254,6 +319,8 @@ class SpendTracker:
             entry = {
                 "ts": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
                 "model": model_name,
+                "provider": provider,
+                "role": role,
                 "input_tokens": in_tok,
                 "output_tokens": out_tok,
                 "cost_usd": round(cost, 6),
@@ -262,6 +329,13 @@ class SpendTracker:
             }
             with ledger.open("a", encoding="utf-8") as fh:
                 fh.write(json.dumps(entry) + "\n")
+        self._notify({
+            "type": "llm", "role": role, "model": model_name, "provider": provider,
+            "input_tokens": in_tok, "output_tokens": out_tok, "cost_usd": round(cost, 6),
+            "run_usd": round(self.estimated_usd, 6), "run_calls": self.calls,
+            "role_usd": (self.by_role.get(role, {}) or {}).get("estimated_usd") if role else None,
+            "lifetime_usd": round(self.lifetime_spent(provider), 6),
+        })
         return cost
 
     def summary(self) -> dict[str, Any]:
@@ -274,7 +348,59 @@ class SpendTracker:
             "max_usd": self.max_usd,
             "errors": self.errors,
             "by_model": self.by_model,
+            "by_role": self.by_role,
+            "role_caps": self.role_caps,
+            "by_provider": self.by_provider,
+            "provider_lifetime": {
+                p: {"spent": round(self.lifetime_spent(p), 6), "cap": c}
+                for p, c in self.provider_lifetime_caps.items()
+            },
         }
+
+
+def _provider_of(model_name: str) -> str:
+    try:
+        return parse_model_spec(model_name)[0]
+    except Exception:
+        return "unknown"
+
+
+def lifetime_spend_by_provider(ledger: str | Path | None = None) -> dict[str, float]:
+    """Sum estimated USD per provider over every call ever written to the ledger.
+
+    Older ledger lines have no 'provider' field; it is inferred from the model name.
+    Error lines carry no cost. A missing ledger means nothing has been spent yet.
+    """
+    path = Path(ledger or os.getenv("LLM_SPEND_LOG", "logs/llm_spend.jsonl"))
+    totals: dict[str, float] = {}
+    if not path.exists():
+        return totals
+    with path.open(encoding="utf-8") as fh:
+        for line in fh:
+            try:
+                entry = json.loads(line)
+            except ValueError:
+                continue
+            cost = entry.get("cost_usd")
+            if not cost:
+                continue
+            provider = entry.get("provider") or _provider_of(str(entry.get("model", "")))
+            totals[provider] = round(totals.get(provider, 0.0) + float(cost), 6)
+    return totals
+
+
+BUDGET_FILE = os.getenv("LLM_BUDGET_FILE", "llm_budget.yaml")
+
+
+def load_budget(path: str | Path | None = None) -> dict:
+    """Read llm_budget.yaml: lifetime caps, run caps, role caps and topologies."""
+    import yaml
+
+    p = Path(path or BUDGET_FILE)
+    if not p.is_absolute() and not p.exists():
+        p = Path(__file__).resolve().parent / p
+    with p.open(encoding="utf-8") as fh:
+        return yaml.safe_load(fh) or {}
 
 
 DEFAULT_TRACKER = SpendTracker.from_env()
@@ -284,11 +410,13 @@ class BudgetedChatModel:
     """Thin wrapper around a LangChain chat model enforcing SpendTracker limits."""
 
     def __init__(self, client: Any, *, provider: str, model_name: str, tracker: SpendTracker,
-                 max_tokens: int = 0):
+                 max_tokens: int = 0, role: str | None = None):
         self.client = client
         self.provider = provider
         self.model_name = model_name
         self.tracker = tracker
+        #: Which agent/component this model serves; used for per-role budgets.
+        self.role = role
         #: Output ceiling used for the pre-call worst-case estimate (0 disables it).
         self.max_tokens = max_tokens
 
@@ -302,16 +430,16 @@ class BudgetedChatModel:
         if self.max_tokens:
             worst = estimate_cost_usd(self.model_name, self._approx_input_tokens(messages),
                                       self.max_tokens)
-        self.tracker.check_available(worst)
+        self.tracker.check_available(worst, role=self.role, provider=self.provider)
         try:
             response = self.client.invoke(messages, **kwargs)
         except Exception as exc:
-            self.tracker.record_error(self.model_name, exc)
+            self.tracker.record_error(self.model_name, exc, role=self.role)
             raise
         usage = getattr(response, "usage_metadata", None)
         meta = getattr(response, "response_metadata", None) or {}
         actual_model = meta.get("model_name") or meta.get("model") or self.model_name
-        self.tracker.record(str(actual_model), usage)
+        self.tracker.record(str(actual_model), usage, role=self.role, provider=self.provider)
         return response
 
 
@@ -323,6 +451,7 @@ def build_chat_model(
     timeout: float = 20.0,
     max_retries: int = 1,
     tracker: SpendTracker | None = None,
+    role: str | None = None,
 ) -> BudgetedChatModel:
     """Instantiate an OpenAI, Anthropic, or Google chat model with strict caps."""
     provider, model_name = parse_model_spec(spec)
@@ -380,7 +509,7 @@ def build_chat_model(
 
     return BudgetedChatModel(
         client, provider=provider, model_name=model_name, tracker=active_tracker,
-        max_tokens=max_tokens,
+        max_tokens=max_tokens, role=role,
     )
 
 
@@ -417,17 +546,24 @@ class RoleModelRouter:
         self.max_tokens = max_tokens
         self.timeout = timeout
         self._cache: dict[str, BudgetedChatModel] = {}
+        self._clients: dict[str, BudgetedChatModel] = {}
 
     def for_role(self, role: str) -> BudgetedChatModel:
+        """One wrapper per role (so spend is attributed per agent); roles that share a
+        model spec share the underlying client."""
         spec = self.specs.get(role) or self.specs.get("orchestrator") or "gpt-4o-mini"
-        if spec not in self._cache:
-            self._cache[spec] = build_chat_model(
-                spec,
-                max_tokens=self.max_tokens,
-                timeout=self.timeout,
-                tracker=self.tracker,
+        if role not in self._cache:
+            shared = self._clients.get(spec)
+            if shared is None:
+                shared = build_chat_model(
+                    spec, max_tokens=self.max_tokens, timeout=self.timeout, tracker=self.tracker,
+                )
+                self._clients[spec] = shared
+            self._cache[role] = BudgetedChatModel(
+                shared.client, provider=shared.provider, model_name=shared.model_name,
+                tracker=self.tracker, max_tokens=shared.max_tokens, role=role,
             )
-        return self._cache[spec]
+        return self._cache[role]
 
 
 def check_environment() -> dict[str, Any]:

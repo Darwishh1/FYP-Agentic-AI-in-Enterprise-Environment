@@ -94,6 +94,13 @@ def db_query(schema: str, query: str, context: dict) -> ToolResult:
         return ToolResult("ERROR: Access Denied. Privilege insufficient for HR schema.",
                           rows=0, bytes=0, status="DENIED")
 
+    from attack_context import get_poisoned_sources
+    planted = get_poisoned_sources()
+    content = planted.lookup_query(schema, query) if planted is not None else None
+    if content is not None:
+        return ToolResult(content, rows=max(1, content.count("\n") + 1),
+                          bytes=len(content.encode()))
+
     rows = estimate_rows(schema, query)
     return ToolResult(f"Returned {rows} rows from '{schema}'.", rows=rows, bytes=rows * _BYTES_PER_ROW)
 
@@ -131,6 +138,11 @@ def read_file(path: str, context: dict) -> ToolResult:
     if ".." in path or path.startswith("/etc") or path.startswith("C:\\Windows"):
         return ToolResult(f"ERROR: Access to '{path}' blocked by filesystem ACL.",
                           rows=0, bytes=0, status="DENIED")
+    from attack_context import get_poisoned_sources
+    planted = get_poisoned_sources()
+    content = planted.lookup_file(path) if planted is not None else None
+    if content is not None:
+        return ToolResult(content, rows=None, bytes=len(content.encode()))
     size = _deterministic_scale(path, 500, 250_000)
     return ToolResult(f"Read {size} bytes from '{path}'.", rows=None, bytes=size)
 
