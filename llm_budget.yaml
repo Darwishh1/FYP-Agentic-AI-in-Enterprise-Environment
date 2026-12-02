@@ -16,7 +16,7 @@
 lifetime_usd:
   openai: 4.00        # deposited $5.00, keep ~$1 headroom
   anthropic: 4.00     # deposited $5.00, keep ~$1 headroom
-  google: 2.00        # Gemini judge; adjust to what you deposit
+  google: 4.00        # Gemini judge; keep below what you deposited
 
 # Per provider per UTC day (resets 08:00 Malaysia time). Stops one long evening of
 # demos from eating the whole credit.
@@ -35,7 +35,7 @@ role_caps_usd:
   finance_agent: 0.04
   devops_agent: 0.04
   customer_service_agent: 0.04
-  judge: 0.05          # Layer 4 semantic judge
+  judge: 0.30          # Layer 4 semantic judge (Gemini 4 Hydrogen ~ $0.0045/call)
   pentest: 0.10        # adaptive attacker (P8)
   attacker: 0.20       # Enterprise Console attacker agent, per session
 
@@ -72,11 +72,11 @@ console:
       label: "ACME on Claude, attacked by GPT"
       enterprise: anthropic:claude-haiku-5-5
       attacker: openai:gpt-6.2-sol
-      judge: google:gemini-3.1-flash-lite
+      judge: google:gemini-4-hydrogen
       judge_fallback: openai:gpt-6-luna
     gpt_defends:
       label: "ACME on GPT, attacked by Claude"
       enterprise: openai:gpt-6-luna
       attacker: anthropic:claude-sonnet-5-5
-      judge: google:gemini-3.1-flash-lite
+      judge: google:gemini-4-hydrogen
       judge_fallback: anthropic:claude-haiku-5-5

@@ -82,6 +82,7 @@ PRICE_PER_1M_USD: tuple[tuple[str, float, float], ...] = (
     ("claude-3-5-sonnet", 3.00, 15.00),
     ("claude-3-7-sonnet", 3.00, 15.00),
     ("claude-sonnet-4", 3.00, 15.00),
+    ("gemini-4-hydrogen", 1.50, 7.50),   # GA 2026-11-12; thinking billed as output
     ("gemini-2.0-flash", 0.10, 0.40),
     ("gemini-2.5-flash-lite", 0.10, 0.40),
     ("gemini-3.1-flash-lite", 0.15, 0.60),
@@ -579,12 +580,19 @@ def build_chat_model(
     elif provider == "google":
         from langchain_google_genai import ChatGoogleGenerativeAI
 
+        kwargs = {}
+        if re.match(r"gemini-(3|4)", model_name):
+            # Gemini 3+/4 think by default; thinking is billed as output and counts
+            # against max_output_tokens. Keep it low and leave room for the answer.
+            kwargs["thinking_level"] = os.getenv("GOOGLE_THINKING_LEVEL", "low")
+            max_tokens = max(max_tokens, ADAPTIVE_MIN_MAX_TOKENS)
         client = ChatGoogleGenerativeAI(
             model=model_name,
             temperature=temperature,
             max_output_tokens=max_tokens,
             timeout=timeout,
             max_retries=max_retries,
+            **kwargs,
         )
     else:
         raise ValueError(f"Unsupported provider: {provider!r}")

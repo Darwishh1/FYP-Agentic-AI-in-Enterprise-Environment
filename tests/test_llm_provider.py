@@ -243,3 +243,12 @@ def test_sol_class_models_get_low_effort_not_none(monkeypatch):
     from llm_provider import SpendTracker, build_chat_model
     sol = build_chat_model("openai:gpt-6.2-sol", max_tokens=350, tracker=SpendTracker()).client
     assert sol.reasoning_effort == "medium" and sol.max_tokens >= 1024
+
+
+def test_gemini_hydrogen_is_priced_and_thinks_low(monkeypatch):
+    from llm_provider import SpendTracker, build_chat_model, estimate_cost_usd
+
+    assert estimate_cost_usd("gemini-4-hydrogen", 1_000_000, 1_000_000) == pytest.approx(9.0)
+    monkeypatch.setenv("GOOGLE_API_KEY", "test")
+    h = build_chat_model("google:gemini-4-hydrogen", max_tokens=350, tracker=SpendTracker()).client
+    assert h.thinking_level == "low" and h.max_output_tokens >= 1024
