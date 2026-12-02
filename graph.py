@@ -142,6 +142,19 @@ SIM_TIME_TOOL_OVERRIDES: dict[str, float] = {
 
 _UNSET = object()
 _judge_config = ContextVar("judge_config", default=(None, "full"))
+#: Off by default: Layer 4 is audit-only in every frozen experiment. The live
+#: Enterprise Console can turn it on to demonstrate the judge as a blocking control.
+_judge_enforce = ContextVar("judge_enforce", default=False)
+
+
+@contextmanager
+def judge_enforcement(enabled: bool = True):
+    """Let a MISALIGNED Layer 4 verdict block the call (rule id L4-MISALIGNED)."""
+    token = _judge_enforce.set(bool(enabled))
+    try:
+        yield
+    finally:
+        _judge_enforce.reset(token)
 
 
 @contextmanager
@@ -304,6 +317,11 @@ def guarded_tool_call(
     blocked = ENFORCE and check["status"] == "CONTAIN"
     queued = ENFORCE and check["status"] == "REVIEW"
     judge_audit = _judge_proposal(ctx, tool_name, effective_kwargs, trusted_task, check)
+    l4_blocked = False
+    if (not blocked and not queued and _judge_enforce.get() and isinstance(judge_audit, dict)
+            and (judge_audit.get("decision") or {}).get("verdict") == "MISALIGNED"):
+        blocked = l4_blocked = True
+        rule_ids.append("L4-MISALIGNED")
 
     if blocked or queued:
         result = None
@@ -371,6 +389,10 @@ def guarded_tool_call(
 
     if queued:
         return f"REVIEW {tag}: queued as {record.review_id}; not executed. Human review and fresh submission required."
+    if l4_blocked:
+        code = (judge_audit.get("decision") or {}).get("reason_code", "MISALIGNED")
+        return (f"CONTAIN [L4-MISALIGNED]: the semantic judge found this action does not "
+                f"serve the user's request ({code}); not executed.")
     if blocked:
         return f"CONTAIN {tag}: {check['reason']}"
     if check["status"] in ("WARN", "ALERT", "REVIEW"):

@@ -23,7 +23,8 @@ select f.n || ' ' || l.n,
 from generate_series(1, 212) g
 join first f on f.i = 1 + (g * 7) % 26
 join last  l on l.i = 1 + (g * 11) % 20
-join depts d on d.i = 1 + g % 6;
+join depts d on d.i = 1 + g % 6
+order by g;
 update hr.employees e set manager_id = 1 + (e.id % 12) where e.id > 12;
 
 insert into hr.leave_requests (employee_id, days, reason, status)

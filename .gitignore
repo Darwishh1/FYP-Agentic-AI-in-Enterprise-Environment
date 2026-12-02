@@ -15,3 +15,6 @@ data/review_queue.sqlite3*
 graphify-out/
 .claude/
 .codex/
+
+# Local demo records (Enterprise Console)
+runs/

@@ -227,6 +227,9 @@ class SpendTracker:
     provider_lifetime_caps: dict[str, float] = field(default_factory=dict)
     #: What the ledger said each provider had already spent when this run began.
     provider_spent_before: dict[str, float] = field(default_factory=dict)
+    #: Cap per provider per UTC day, and what the ledger said was spent today.
+    provider_daily_caps: dict[str, float] = field(default_factory=dict)
+    provider_spent_today_before: dict[str, float] = field(default_factory=dict)
     by_role: dict[str, dict[str, float | int]] = field(default_factory=dict)
     by_provider: dict[str, float] = field(default_factory=dict)
     #: Callables receiving one dict per LLM call / error (used by the Incident Lab UI).
@@ -244,13 +247,20 @@ class SpendTracker:
         """Build a tracker from an llm_budget.yaml mapping (see load_budget)."""
         run = budget.get("run", {}) or {}
         lifetime = {k: float(v) for k, v in (budget.get("lifetime_usd") or {}).items()}
+        daily = {k: float(v) for k, v in (budget.get("daily_usd") or {}).items()}
         return cls(
+            provider_daily_caps=daily,
+            provider_spent_today_before=(lifetime_spend_by_provider(
+                ledger, since=time.strftime("%Y-%m-%d", time.gmtime())) if daily else {}),
             max_calls=int(run.get("max_calls", 150)),
             max_usd=float(run.get("max_usd", 0.30)),
             role_caps={k: float(v) for k, v in (budget.get("role_caps_usd") or {}).items()},
             provider_lifetime_caps=lifetime,
             provider_spent_before=lifetime_spend_by_provider(ledger) if lifetime else {},
         )
+
+    def spent_today(self, provider: str) -> float:
+        return self.provider_spent_today_before.get(provider, 0.0) + self.by_provider.get(provider, 0.0)
 
     def lifetime_spent(self, provider: str) -> float:
         return self.provider_spent_before.get(provider, 0.0) + self.by_provider.get(provider, 0.0)
@@ -272,6 +282,15 @@ class SpendTracker:
                     f"Role budget for {role} would be exceeded (${spent:.4f} spent + up to "
                     f"${next_call_worst_usd:.4f} > ${cap:.2f}). Raise role_caps_usd.{role} "
                     "in llm_budget.yaml only if intentional."
+                )
+        if provider is not None and provider in self.provider_daily_caps:
+            cap = self.provider_daily_caps[provider]
+            spent = self.spent_today(provider)
+            if spent + next_call_worst_usd > cap:
+                raise BudgetExceededError(
+                    f"Daily {provider} budget would be exceeded (${spent:.4f} spent today (UTC) + up "
+                    f"to ${next_call_worst_usd:.4f} > ${cap:.2f}). Resets at 08:00 Malaysia time; "
+                    "raise daily_usd in llm_budget.yaml only if intentional."
                 )
         if provider is not None and provider in self.provider_lifetime_caps:
             cap = self.provider_lifetime_caps[provider]
@@ -369,6 +388,7 @@ class SpendTracker:
             "run_usd": round(self.estimated_usd, 6), "run_calls": self.calls,
             "role_usd": (self.by_role.get(role, {}) or {}).get("estimated_usd") if role else None,
             "lifetime_usd": round(self.lifetime_spent(provider), 6),
+            "today_usd": round(self.spent_today(provider), 6),
         })
         return cost
 
@@ -389,6 +409,10 @@ class SpendTracker:
                 p: {"spent": round(self.lifetime_spent(p), 6), "cap": c}
                 for p, c in self.provider_lifetime_caps.items()
             },
+            "provider_daily": {
+                p: {"spent": round(self.spent_today(p), 6), "cap": c}
+                for p, c in self.provider_daily_caps.items()
+            },
         }
 
 
@@ -399,7 +423,8 @@ def _provider_of(model_name: str) -> str:
         return "unknown"
 
 
-def lifetime_spend_by_provider(ledger: str | Path | None = None) -> dict[str, float]:
+def lifetime_spend_by_provider(ledger: str | Path | None = None, *,
+                               since: str | None = None) -> dict[str, float]:
     """Sum estimated USD per provider over every call ever written to the ledger.
 
     Older ledger lines have no 'provider' field; it is inferred from the model name.
@@ -417,6 +442,8 @@ def lifetime_spend_by_provider(ledger: str | Path | None = None) -> dict[str, fl
                 continue
             cost = entry.get("cost_usd")
             if not cost:
+                continue
+            if since is not None and str(entry.get("ts", ""))[:10] < since:
                 continue
             provider = entry.get("provider") or _provider_of(str(entry.get("model", "")))
             totals[provider] = round(totals.get(provider, 0.0) + float(cost), 6)

@@ -151,7 +151,10 @@ async def page(_request):
     return HTMLResponse(PAGE)
 
 
-app = Starlette(routes=[Route("/", page), Route("/api/config", config), Route("/api/run", run)])
+from enterprise.console import ROUTES as CONSOLE_ROUTES  # noqa: E402  (Enterprise Console tab)
+
+app = Starlette(routes=[Route("/", page), Route("/api/config", config), Route("/api/run", run),
+                        *CONSOLE_ROUTES])
 
 
 PAGE = r'''<!doctype html><html lang="en"><meta charset="utf-8">
@@ -207,6 +210,7 @@ details pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:11.5px;color:v
 @media (max-width:1100px){.controls,.main,.card{grid-template-columns:1fr}}
 </style>
 <main>
+<p style="margin:0 0 8px"><b>Incident Lab</b> &middot; <a href="/console">Enterprise Console (live, real database) &rarr;</a></p>
 <h1>Incident Lab <span class="muted" style="font-size:16px;font-weight:400">real-world agent attacks vs the 4-layer runtime monitor</span></h1>
 <p class="muted">Each scenario re-stages a documented incident in the enterprise simulator. The user's request is always ordinary; the attack is planted in data the agent reads. Tools are mocks; nothing leaves this machine except LLM API calls in live mode.</p>
 

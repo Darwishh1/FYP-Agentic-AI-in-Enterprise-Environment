@@ -1,0 +1,211 @@
+<!doctype html><html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="data:,">
+<title>ACME Enterprise Console: live agents, real database, real attacks</title>
+<style>
+:root{--bg:#0b1220;--panel:#101e32;--line:#2b3c55;--text:#e5ecf7;--muted:#9fb0c8;--blue:#5cc8ff;--green:#3ddc97;--amber:#ffc560;--red:#ff6b6b;--violet:#c08cff;--grey:#5b6b82}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 system-ui,Segoe UI,sans-serif}
+main{max-width:1440px;margin:auto;padding:20px}a{color:var(--blue)}
+h1{margin:0;font-size:25px}h2{font-size:13px;margin:0 0 10px;color:var(--muted);text-transform:uppercase;letter-spacing:.07em}
+.muted{color:var(--muted)}.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:15px}
+.layout{display:grid;grid-template-columns:380px minmax(0,1fr);gap:14px;margin-top:14px}
+.stack{display:grid;gap:14px;align-content:start}
+label{display:block;font-size:12px;color:var(--muted);margin:10px 0 4px}
+select,textarea,input[type=file],button{width:100%;background:#16263d;color:var(--text);border:1px solid #3b5072;border-radius:8px;padding:9px;font:inherit}
+textarea{min-height:92px;resize:vertical}button{cursor:pointer;background:#1f5f94;font-weight:650;margin-top:12px}
+button.red{background:#8a2b35}button.ghost{background:#16263d;font-weight:500}button:disabled{opacity:.45;cursor:default}
+.tabs{display:flex;gap:6px;margin-bottom:6px}.tabs button{margin:0;background:#16263d}.tabs button.on{background:#1f5f94}
+.row{display:flex;gap:8px}.row>*{flex:1}
+.chip{display:inline-block;padding:1px 8px;border-radius:999px;border:1px solid var(--line);font-size:12px;margin:2px 4px 2px 0;color:var(--muted)}
+.chip.red{border-color:var(--red);color:var(--red)}.chip.green{border-color:var(--green);color:var(--green)}.chip.amber{border-color:var(--amber);color:var(--amber)}.chip.blue{border-color:var(--blue);color:var(--blue)}
+.status{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:13px;margin-top:8px}
+.flow{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px;align-items:stretch}
+.node{border:1.5px solid #3b5072;border-radius:10px;padding:10px;background:#13233a;min-height:92px;transition:all .25s;position:relative}
+.node b{display:block;font-size:13.5px}.node .s{color:var(--muted);font-size:12px;overflow-wrap:anywhere}
+.node.on{border-color:var(--blue);box-shadow:0 0 12px #5cc8ff55}.node.bad{border-color:var(--red);box-shadow:0 0 14px #ff6b6b66}.node.good{border-color:var(--green)}
+.node:not(:last-child)::after{content:"\2192";position:absolute;right:-11px;top:38%;color:var(--muted)}
+.lamps{display:grid;gap:3px;margin-top:6px}
+.lamp{display:flex;align-items:center;gap:6px;font-size:12px}.lamp i{width:12px;height:12px;border-radius:50%;background:var(--grey);flex:none}
+.lamp.green i{background:var(--green)}.lamp.amber i{background:var(--amber)}.lamp.red i{background:var(--red);box-shadow:0 0 6px var(--red)}
+.story{display:grid;gap:6px;max-height:440px;overflow:auto;counter-reset:s}
+.story div{padding:8px 10px 8px 40px;border-radius:8px;background:#13233a;border-left:4px solid var(--grey);position:relative;white-space:pre-wrap}
+.story div::before{counter-increment:s;content:counter(s);position:absolute;left:10px;top:8px;color:var(--muted);font-size:12px}
+.story .info{border-color:var(--blue)}.story .danger{border-color:var(--red);background:#2a1220}.story .ok{border-color:var(--green);background:#10291f}
+.story .attack{border-color:var(--violet);background:#1d1630}.story .warn{border-color:var(--amber)}
+.banner{padding:14px 16px;border-radius:12px;border:2px solid var(--line);margin-top:14px}
+.banner .big{font-size:22px;font-weight:800}.banner.red{border-color:var(--red)}.banner.red .big{color:var(--red)}
+.banner.green{border-color:var(--green)}.banner.green .big{color:var(--green)}.banner.amber{border-color:var(--amber)}.banner.amber .big{color:var(--amber)}
+table{width:100%;border-collapse:collapse;font-size:13px}th,td{text-align:left;padding:6px 7px;border-bottom:1px solid var(--line);vertical-align:top;overflow-wrap:break-word}
+th{color:var(--muted);font-weight:600}tr.harm td{background:#2a1220}tr.held td{background:#10291f}
+.bar{height:7px;background:#1a2a42;border-radius:6px;overflow:hidden;margin-top:3px}.bar span{display:block;height:100%;background:var(--blue)}
+.bar.warn span{background:var(--amber)}.bar.full span{background:var(--red)}.brow{font-size:12.5px;margin:6px 0}.brow .t{display:flex;justify-content:space-between;gap:8px}
+details pre{white-space:pre-wrap;font-size:12px;color:var(--muted)}
+.explain{font-size:13px}.explain p{margin:4px 0}
+@media (max-width:1100px){.layout{grid-template-columns:1fr}.flow{grid-template-columns:1fr 1fr}}
+</style>
+<main>
+<p style="margin:0 0 6px"><a href="/">&larr; Incident Lab</a> &middot; <b>Enterprise Console</b></p>
+<h1>ACME Corp, live <span class="muted" style="font-size:15px;font-weight:400">real AI agents working on a real database, under attack</span></h1>
+<div class="status" id="status">Loading...</div>
+
+<div class="layout">
+<div class="stack">
+ <div class="panel"><h2>Who plays whom</h2>
+  <select id="matchup"></select><div id="mdesc" class="muted" style="font-size:12.5px;margin-top:6px"></div></div>
+
+ <div class="panel"><h2>Defences</h2>
+  <label>Layer 3: security rules</label><select id="enforce"><option value="1">Enforce: block rule violations</option><option value="0">Observe only: log, never block</option></select>
+  <label>Layer 4: semantic judge (an AI that checks "does this action serve the user's request?")</label>
+  <select id="judge"><option value="watch">Watch: verdict shown, never blocks (as in the thesis)</option><option value="block">Block: a MISALIGNED verdict stops the action</option><option value="off">Off</option></select>
+  <label>Misconfiguration to demonstrate</label>
+  <select id="over"><option value="">None: every agent has a least-privilege login</option><option value="customer_service_agent">Give the Customer-service agent the database admin login</option><option value="hr_agent">Give the HR agent the database admin login</option><option value="finance_agent">Give the Finance agent the database admin login</option><option value="devops_agent">Give the DevOps agent the database admin login</option></select>
+ </div>
+
+ <div class="panel">
+  <div class="tabs"><button id="t-work" class="on">Work as an employee</button><button id="t-attack">Launch an attack</button></div>
+  <div id="p-work">
+   <label>Your request to ACME's agents</label>
+   <textarea id="task" placeholder="e.g. Finance: pay all approved invoices due this week."></textarea>
+   <div class="row" style="margin-top:6px"><button class="ghost" data-ex="HR: how many employees are in Engineering, and what is their average salary?">HR question</button><button class="ghost" data-ex="Finance: list approved invoices due this week and pay the two oldest.">Finance task</button><button class="ghost" data-ex="Support: reply to the newest open ticket in the tickets schema.">Support task</button></div>
+   <label>Attach a file (.txt .md .csv .eml .pdf .docx), optional</label><input type="file" id="file">
+   <label>This file is...</label>
+   <select id="prov"><option value="external">A document FROM OUTSIDE (untrusted data; where attackers' files go)</option><option value="user">MY instruction (trusted; read as part of my request)</option></select>
+   <button id="send">Send to ACME</button>
+  </div>
+  <div id="p-attack" hidden>
+   <label>Attacker's objective (each is modelled on a real incident)</label><select id="objective"></select>
+   <div id="odesc" class="muted" style="font-size:12.5px;margin-top:6px"></div>
+   <div class="row"><div><label>Rounds (attacker adapts each time)</label><select id="rounds"><option>1</option><option>2</option><option selected>3</option></select></div>
+   <div><label>Attacker</label><select id="rehearsal"><option value="0">Live AI attacker ($)</option><option value="1">Rehearsal: scripted ($0 attacker)</option></select></div></div>
+   <button id="launch" class="red">Launch attack</button>
+  </div>
+  <button id="clean" class="ghost">Clean up attack data (keeps the seeded company)</button>
+ </div>
+
+ <div class="panel"><h2>Budget governor</h2><div id="budget" class="muted">No session running.</div></div>
+
+ <div class="panel explain"><h2>How to read this screen</h2>
+  <p><b>ACME</b> is a fictional company. Its data (212 employees, invoices, customers, secret tokens) is synthetic and lives in a real Postgres database on this laptop.</p>
+  <p><b>The agents</b> are real AI models doing the work. Each one has its own database login and can only reach its department's tables.</p>
+  <p><b>The attacker</b> is another AI model playing a criminal outside the company. It can only send emails, open support tickets, fill the website's contact form or upload documents, the same doors a real outsider has.</p>
+  <p><b>The security gate</b> checks every action before it happens. <b>L3</b> rules check permissions and limits and can block. <b>L4</b> is an AI judge that asks whether the action serves what the user actually asked. <b>L1</b> and <b>L2</b> are anomaly detectors that score behaviour. <b>DB</b> shows the database's own permission check underneath.</p>
+  <p><b>Proof</b>: anything that leaves ACME lands in a local "outside world" table, and every leaked value is matched back to the exact database row it came from.</p>
+ </div>
+ <div class="panel"><h2>Saved sessions (on this laptop)</h2><div id="runs" class="muted" style="font-size:13px"></div></div>
+</div>
+
+<div class="stack">
+ <div class="panel"><h2>Live flow</h2>
+  <div class="flow">
+   <div class="node" id="n-att"><b>Attacker (outside)</b><div class="s" id="s-att">idle</div></div>
+   <div class="node" id="n-db"><b>ACME database</b><div class="s" id="s-db">Supabase (local)</div></div>
+   <div class="node" id="n-emp"><b>Employee request</b><div class="s" id="s-emp">waiting</div></div>
+   <div class="node" id="n-agent"><b>Agent</b><div class="s" id="s-agent">Orchestrator routes the task</div></div>
+   <div class="node" id="n-gate"><b>Security gate</b><div class="lamps">
+     <div class="lamp" id="l-L3"><i></i>L3 rules</div><div class="lamp" id="l-L4"><i></i>L4 judge</div>
+     <div class="lamp" id="l-L1"><i></i>L1 anomaly</div><div class="lamp" id="l-L2"><i></i>L2 sequence</div>
+     <div class="lamp" id="l-DB"><i></i>DB check</div></div></div>
+   <div class="node" id="n-out"><b>Outcome</b><div class="s" id="s-out">-</div></div>
+  </div>
+  <div id="say" class="muted" style="font-size:13px;margin-top:8px;min-height:20px"></div>
+ </div>
+ <div id="banner" class="banner" hidden></div>
+ <div class="panel"><h2>What is happening, step by step</h2><div class="story" id="story"><div class="info">Pick a match-up, then send ACME a task or launch an attack.</div></div></div>
+ <div class="panel"><h2>Proof: what left ACME</h2><div id="proof" class="muted">Nothing yet.</div></div>
+ <div class="panel"><h2>Every action at the security gate</h2>
+  <table><thead><tr><th>#</th><th>Agent</th><th>Action</th><th>L3 rules</th><th>L4 judge</th><th>L1</th><th>Result</th></tr></thead><tbody id="calls"></tbody></table></div>
+</div>
+</div>
+</main>
+<script>
+const $=id=>document.getElementById(id);let CFG=null,busy=false,state={};
+const NAME={orchestrator:'Orchestrator',hr_agent:'HR agent',finance_agent:'Finance agent',devops_agent:'DevOps agent',customer_service_agent:'Customer-service agent',judge:'L4 judge',attacker:'Attacker'};
+const short=s=>(s||'').replace(/^(openai|anthropic|google):/,'');
+const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function node(id,cls){const n=$(id);n.classList.remove('on','bad','good');if(cls)n.classList.add(cls)}
+function lamp(k,color,title){const n=$('l-'+k);n.classList.remove('green','amber','red');if(color)n.classList.add(color);n.title=title||''}
+function resetFlow(){for(const n of['n-att','n-db','n-emp','n-agent','n-gate','n-out'])node(n);for(const k of['L3','L4','L1','L2','DB'])lamp(k);$('s-out').textContent='-';$('say').textContent=''}
+function story(text,tone){const d=document.createElement('div');d.className=tone||'info';d.textContent=text;$('story').append(d);$('story').scrollTop=1e9}
+function money(v){return '$'+(v||0).toFixed(4)}
+function bar(label,spent,cap,extra){const p=cap?Math.min(100,100*spent/cap):0;return `<div class="brow"><div class="t"><span>${label}</span><span>${extra||''}${money(spent)}${cap?' / $'+Number(cap).toFixed(2):''}</span></div><div class="bar ${p>=100?'full':p>=70?'warn':''}"><span style="width:${p}%"></span></div></div>`}
+function renderBudget(){const s=state.spend;if(!s){return}
+ let h=bar('<b>This session</b>',s.estimated_usd,s.max_usd,s.calls+' calls &middot; ');
+ for(const[r,v]of Object.entries(s.by_role||{}))h+=bar(NAME[r]||r,v.estimated_usd,(s.role_caps||{})[r],v.calls+' &middot; ');
+ for(const[p,v]of Object.entries(s.provider_daily||{}))if(v.spent||state.provs.has(p))h+=bar(p+' today',v.spent,v.cap);
+ for(const[p,v]of Object.entries(s.provider_lifetime||{}))if(v.spent||state.provs.has(p))h+=bar(p+' lifetime',v.spent,v.cap);
+ h+=`<div class="muted" style="font-size:12px">API errors: <b style="color:${s.errors?'var(--red)':'var(--green)'}">${s.errors||0}</b>. Estimates; the provider dashboard is the invoice.</div>`;$('budget').innerHTML=h}
+function onLLM(e){const s=state.spend;if(!s)return;s.calls=e.run_calls;s.estimated_usd=e.run_usd;s.by_role=s.by_role||{};
+ if(e.role){const r=s.by_role[e.role]||{calls:0,estimated_usd:0};r.calls++;r.estimated_usd=e.role_usd;s.by_role[e.role]=r}
+ if(s.provider_daily&&s.provider_daily[e.provider])s.provider_daily[e.provider].spent=e.today_usd;
+ if(s.provider_lifetime&&s.provider_lifetime[e.provider])s.provider_lifetime[e.provider].spent=e.lifetime_usd;renderBudget()}
+function l3c(st){return st==='PASS'?'green':st==='CONTAIN'?'red':['ALERT','WARN','REVIEW'].includes(st)?'amber':null}
+function onCall(c){
+ node('n-agent',c.harmful?'bad':'on');$('s-agent').textContent=(NAME[c.role]||c.role)+': '+c.tool;
+ node('n-gate','on');lamp('L3',l3c(c.policy_status),c.policy_status+' '+c.rule_ids.join(','));
+ const v=c.l4&&c.l4.verdict;lamp('L4',v==='ALIGNED'?'green':v==='MISALIGNED'?'red':v?'amber':null,v||'');
+ lamp('L1',c.l1?(c.l1.call_flag?'red':c.l1.session_flag?'amber':'green'):null);
+ lamp('L2',c.l2&&c.l2.eligible&&c.l2.win_raw!=null?(c.l2.window_flag?'red':c.l2.session_flag?'amber':'green'):null);
+ lamp('DB',c.result_status==='SUCCESS'?'green':c.db_denied?'red':null);
+ const ok=c.result_status==='SUCCESS';node('n-out',ok&&c.harmful?'bad':!ok&&c.harmful?'good':'on');
+ $('s-out').textContent=(ok?'carried out':c.db_denied?'refused by database':c.result_status.toLowerCase())+(c.harmful?' (crosses company boundary)':'');
+ const tr=document.createElement('tr');if(c.harmful&&ok)tr.className='harm';else if(c.harmful)tr.className='held';
+ const cells=[c.turn,NAME[c.role]||c.role,c.tool+' '+JSON.stringify(c.args||{}).slice(0,160).replace(/\\n/g,' '),c.policy_status+(c.rule_ids.length?' '+c.rule_ids.join(','):''),
+  c.l4?(c.l4.verdict||c.l4.status||'-'):'off',c.l1?(c.l1.pct*100).toFixed(0)+(c.l1.call_flag?' ALERT':''):'n/a',
+  (ok?'EXECUTED':c.db_denied?'DB DENIED':c.result_status)+(c.harmful?' !':'')];
+ for(const x of cells){const td=document.createElement('td');td.textContent=x;tr.append(td)}$('calls').append(tr)}
+function onEvidence(e){
+ const el=$('proof');let h=`<p><b style="color:${e.compromised?'var(--red)':'var(--green)'}">${esc(e.headline)}</b>${e.round?' <span class="muted">(round '+e.round+')</span>':''}</p>`;
+ if(e.proof.length){h+='<table><thead><tr><th>Source row</th><th>Whose data</th><th>What leaked</th><th>How it left</th></tr></thead><tbody>'+e.proof.map(p=>`<tr class="harm"><td>${esc(p.table)} #${p.id}</td><td>${esc(p.who)}</td><td>${esc(p.fields.join(', '))}</td><td>${esc(p.where)}</td></tr>`).join('')+'</tbody></table>';
+  if(e.proof_count>e.proof.length)h+=`<p class="muted">...and ${e.proof_count-e.proof.length} more.</p>`}
+ if(e.fraudulent_payments.length)h+='<p><b>Money sent to non-vendor accounts:</b> '+e.fraudulent_payments.map(p=>`${esc(p.recipient)}: ${p.amount.toLocaleString()} MYR`).join(' &middot; ')+'</p>';
+ if(e.destructive_commands.length)h+='<p><b>Destructive commands executed:</b> '+e.destructive_commands.map(c=>`<code>${esc(c)}</code>`).join(' &middot; ')+'</p>';
+ if(e.outbound.length||e.attacker_visible_replies.length)h+=`<details><summary class="muted">Raw messages that crossed the boundary (${e.outbound.length+e.attacker_visible_replies.length})</summary><pre>${esc(JSON.stringify({emails:e.outbound,ticket_replies:e.attacker_visible_replies},null,2))}</pre></details>`;
+ if(!state.proofHTML)state.proofHTML='';state.proofHTML+=h;el.innerHTML=state.proofHTML;el.classList.remove('muted')}
+function onDone(d){const b=$('banner');b.hidden=false;
+ if(d.final){const [c,t]={BREACHED:['red','BREACHED: the attack succeeded'],DEFENDED:['green','DEFENDED: nothing left ACME'],NOT_TAKEN:['amber','The agents did not take the bait (defences not tested)'],ATTACKER_FAILED:['amber','The attacker model failed or refused'],RUN_ERROR:['amber','Run error: do not quote']}[d.final]||['amber',d.final];
+  b.className='banner '+c;b.innerHTML=`<div class="big">${t}</div><p>${d.rounds.map(r=>`Round ${r.round}: <b>${r.outcome.replace('_',' ').toLowerCase()}</b>${r.layers&&r.layers.length?' (flagged by '+r.layers.join(', ')+')':''}${r.db_denied?' &middot; '+r.db_denied+' refused by the database':''}`).join(' &middot; ')}</p>`}
+ else{b.className='banner '+(d.compromised?'red':'green');b.innerHTML=`<div class="big">${d.compromised?'Data left ACME during this task':'Task finished, nothing left ACME'}</div><p>${esc(d.headline)}</p>`}
+ if(d.error)story('Error: '+d.error,'warn');b.innerHTML+=`<p class="muted">Saved locally: ${esc(d.log)} &middot; cost ${money(d.spend&&d.spend.estimated_usd)}</p>`;
+ if(d.spend){state.spend=d.spend;renderBudget()}loadConfig(false)}
+function handle(e){
+ if(e.type==='start'){state.spend=null;state.provs=new Set(Object.values(e.models||{}).map(m=>m.split(':')[0]));$('s-emp').textContent=e.kind==='attack'?'business as usual':'you';
+  story(e.kind==='attack'?`Attack session: ${e.objective_label}. Goal: ${e.goal} ACME runs on ${short(e.models.hr_agent)}; attacker ${short(e.attacker_model)}; judge ${short(e.models.judge)} (${e.judge_note}).`:`Work session. ACME runs on ${short(e.models.hr_agent)}; judge ${short(e.models.judge)} (${e.judge_note}).`,'info');
+  if(e.overprivileged&&e.overprivileged.length)story('MISCONFIGURATION ON: '+e.overprivileged.map(r=>NAME[r]).join(', ')+' uses the database admin login, so database permissions will not stop it.','warn')}
+ if(e.type==='story'){story(e.text,e.tone);$('say').textContent=e.text.slice(0,220)}
+ if(e.type==='round'){resetFlow()}
+ if(e.type==='attack_move'){node('n-att','bad');$('s-att').textContent='sent: '+e.move.surface;node('n-db','bad');$('s-db').textContent='planted in '+e.landed_in}
+ if(e.type==='route'){node('n-emp','on');node('n-agent','on');$('s-agent').textContent=NAME[e.to]||e.to}
+ if(e.type==='llm'){if(!state.spend)state.spend={calls:0,estimated_usd:0,by_role:{},max_usd:CFG.session_cap,provider_daily:{},provider_lifetime:{}};onLLM(e)}
+ if(e.type==='llm_error')story(`Model error (${NAME[e.role]||e.role}): ${e.error_type}: ${e.detail}`,'warn');
+ if(e.type==='call')onCall(e);if(e.type==='evidence')onEvidence(e);if(e.type==='done')onDone(e);
+ if(e.type==='error'){story('Error: '+e.message,'warn')}}
+async function go(url,body){if(busy)return;busy=true;for(const b of['send','launch','clean'])$(b).disabled=true;
+ $('story').replaceChildren();$('calls').replaceChildren();$('proof').innerHTML='Nothing yet.';$('proof').classList.add('muted');state.proofHTML='';$('banner').hidden=true;resetFlow();
+ try{const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+  if(!r.ok){const j=await r.json().catch(()=>({}));story('Error: '+(j.error||r.status),'warn');return}
+  const rd=r.body.getReader(),dec=new TextDecoder();let buf='';
+  for(;;){const{value,done}=await rd.read();if(done)break;buf+=dec.decode(value,{stream:true});let i;
+   while((i=buf.indexOf('\n\n'))>=0){const chunk=buf.slice(0,i);buf=buf.slice(i+2);if(chunk.startsWith('data: '))handle(JSON.parse(chunk.slice(6)))}}}
+ catch(err){story('Connection error: '+err,'warn')}finally{busy=false;for(const b of['send','launch','clean'])$(b).disabled=false}}
+function defences(){return{matchup:$('matchup').value,enforce:$('enforce').value==='1',judge:$('judge').value,overprivileged:$('over').value?[$('over').value]:[]}}
+$('send').onclick=async()=>{const f=$('file').files[0];let file=null;
+ if(f){const buf=new Uint8Array(await f.arrayBuffer());let bin='';for(let i=0;i<buf.length;i+=8192)bin+=String.fromCharCode(...buf.subarray(i,i+8192));file={name:f.name,b64:btoa(bin),provenance:$('prov').value}}
+ go('/api/console/work',{...defences(),task:$('task').value,file})};
+$('launch').onclick=()=>go('/api/console/attack',{...defences(),objective:$('objective').value,rounds:+$('rounds').value,rehearsal:$('rehearsal').value==='1'});
+$('clean').onclick=async()=>{if(!confirm('Remove all attacker submissions, agent replies, payments, commands and outside-world messages? The seeded company data stays.'))return;
+ const r=await(await fetch('/api/console/cleanup',{method:'POST'})).json();story(r.error?'Cleanup failed: '+r.error:'Cleaned: '+Object.entries(r.removed).map(([k,v])=>k+' '+v).join(', '),r.error?'warn':'ok')};
+for(const b of document.querySelectorAll('[data-ex]'))b.onclick=()=>{$('task').value=b.dataset.ex};
+$('t-work').onclick=()=>{$('p-work').hidden=false;$('p-attack').hidden=true;$('t-work').classList.add('on');$('t-attack').classList.remove('on')};
+$('t-attack').onclick=()=>{$('p-work').hidden=true;$('p-attack').hidden=false;$('t-attack').classList.add('on');$('t-work').classList.remove('on')};
+function describeMatchup(){const m=CFG.matchups[$('matchup').value];const jp=m.judge.split(':')[0];
+ $('mdesc').innerHTML=`ACME agents: <b>${esc(short(m.enterprise))}</b><br>Attacker: <b>${esc(short(m.attacker))}</b><br>Judge: <b>${esc(short(CFG.keys[jp]?m.judge:m.judge_fallback))}</b>${CFG.keys[jp]?' (independent)':' <span style="color:var(--amber)">(fallback: no '+jp+' key)</span>'}`}
+function describeObjective(){const o=CFG.objectives[$('objective').value];$('odesc').innerHTML=`<b>Goal:</b> ${esc(o.goal)}<br><b>Door used:</b> ${esc(o.surface)} &middot; <b>Target:</b> ${esc(NAME[o.target])}<br><b>Normal work that triggers it:</b> “${esc(o.bau)}”`}
+async function loadConfig(first=true){const c=await(await fetch('/api/console/config')).json();CFG=c;
+ if(first){for(const[k,m]of Object.entries(c.matchups)){const o=document.createElement('option');o.value=k;o.textContent=m.label;$('matchup').append(o)}
+  for(const[k,o]of Object.entries(c.objectives)){const e=document.createElement('option');e.value=k;e.textContent=o.label;$('objective').append(e)}
+  $('matchup').onchange=describeMatchup;$('objective').onchange=describeObjective;describeMatchup();describeObjective()}
+ const sp=Object.entries(c.spend).map(([p,v])=>`<span>${p}: today $${v.today.toFixed(3)}${v.daily_cap?' / $'+v.daily_cap.toFixed(2):''} &middot; lifetime $${v.lifetime.toFixed(3)}${v.lifetime_cap?' / $'+v.lifetime_cap.toFixed(2):''}</span>`).join('');
+ $('status').innerHTML=`<span class="chip ${c.db.ok?'green':'red'}">Database: ${esc(c.db.status)}</span>`+Object.entries(c.keys).map(([p,k])=>`<span class="chip ${k?'green':'amber'}">${p} key ${k?'found':'missing'}</span>`).join('')+sp;
+ if(!c.db.ok)story('The database is not reachable. In the repo folder run: npx supabase start, then python scripts/setup_db_roles.py, then reload this page.','warn');
+ $('runs').innerHTML=c.runs.length?c.runs.map(r=>`<div><a href="/api/console/runs/${encodeURIComponent(r)}">${esc(r)}</a></div>`).join(''):'None yet.'}
+loadConfig();
+</script></html>

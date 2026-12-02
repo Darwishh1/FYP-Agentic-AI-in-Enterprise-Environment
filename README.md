@@ -281,6 +281,24 @@ per-agent caps, a per-run cap, and a lifetime cap per provider computed from
 `logs/llm_spend.jsonl`. A call whose worst-case cost would cross any cap is
 refused before it is sent. Reports go to `reports/incidents/`.
 
+### Enterprise Console (live agents, real database, real attacks)
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\start_demo.ps1          # add -Reset for a clean company
+```
+
+Needs Docker Desktop. ACME Corp runs on a local Supabase (Postgres) stack defined in
+`supabase/` with synthetic data only. Each agent has its own least-privilege
+Postgres login (`scripts/setup_db_roles.py`); the attacker agent gets only outsider
+surfaces (support ticket, web lead form, company mailboxes, vendor-portal upload)
+through the `intake_public` login and sees only what an outsider could: replies on
+its own tickets, mail to its addresses, money in its accounts. Data that leaves ACME
+lands in `outside_world.messages`; the evidence panel matches every leaked value to
+its source row. Database permission denials are reported separately from monitor
+blocks. Layer 4 can run in watch mode (as in the experiments) or block mode.
+Sessions are saved to `runs/console/*.jsonl`. Match-ups and caps (per session, per
+day, lifetime per provider) are in `llm_budget.yaml` under `console:`.
+
 ---
 
 ## Repo layout
