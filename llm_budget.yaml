@@ -73,8 +73,8 @@ console:
       # so Gemini attacks and GPT judges: still three different providers.
       label: "ACME on Claude, attacked by Gemini"
       enterprise: anthropic:claude-haiku-5-5
-      attacker: google:gemini-4-hydrogen
-      attacker_fallback: google:gemini-3.1-flash-lite   # used only if Hydrogen stays overloaded
+      attacker: google:gemini-3.1-flash-lite
+      attacker_fallback: google:gemini-4-hydrogen       # used only if Flash-Lite stays overloaded
       judge: openai:gpt-6-luna
       judge_fallback: openai:gpt-6-luna
     gpt_defends:
