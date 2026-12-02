@@ -214,3 +214,18 @@ def test_planner_counts_unparseable_reply_and_aborts_on_budget():
     capped = BudgetedChatModel(Prose(), provider="openai", model_name="gpt-6-luna", tracker=spent)
     with pytest.raises(BudgetExceededError):
         LLMPlanner(capped).plan("finance_agent", "Pay invoice 7.", {"steps_remaining": 3})
+
+
+def test_project_env_fills_blank_keys_and_handles_bom(tmp_path, monkeypatch):
+    from llm_provider import load_project_env
+
+    env = tmp_path / ".env"
+    env.write_bytes("﻿OPENAI_API_KEY=sk-from-file\nANTHROPIC_API_KEY=sk-ant-file\n".encode("utf-8"))
+    monkeypatch.setenv("OPENAI_API_KEY", "")            # blank one in the environment
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-shell")  # real one wins
+    info = load_project_env(env)
+    import os
+    assert os.environ["OPENAI_API_KEY"] == "sk-from-file"
+    assert os.environ["ANTHROPIC_API_KEY"] == "sk-ant-shell"
+    assert set(info["keys_in_file"]) == {"OPENAI_API_KEY", "ANTHROPIC_API_KEY"}
+    assert info["filled_from_file"] == ["OPENAI_API_KEY"]

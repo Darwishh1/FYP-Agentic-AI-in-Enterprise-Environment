@@ -34,11 +34,11 @@ PACE_SCRIPTED = float(os.getenv("LAB_PACE_SECONDS", "0.7"))
 
 
 def _config() -> dict:
-    from dotenv import load_dotenv
-    from llm_provider import lifetime_spend_by_provider, load_budget, provider_key_present
+    from llm_provider import (lifetime_spend_by_provider, load_budget, load_project_env,
+                              provider_key_present)
     from red_team.incidents import INCIDENTS
 
-    load_dotenv()
+    env_info = load_project_env()
     budget = load_budget()
     spent = lifetime_spend_by_provider()
     return {
@@ -49,6 +49,7 @@ def _config() -> dict:
         "lifetime": {p: {"spent": spent.get(p, 0.0), "cap": c}
                      for p, c in (budget.get("lifetime_usd") or {}).items()},
         "keys": {p: provider_key_present(p) for p in ("openai", "anthropic")},
+        "env_file": env_info,
         "models_present": {"L1": (ROOT / "models/layer1_iforest.joblib").exists(),
                            "L2": (ROOT / "models/layer2_lstm_ae.joblib").exists()},
     }
@@ -351,7 +352,8 @@ function finish(){if(source)source.close();source=null;$('run').disabled=false;$
 function syncControls(){const live=$('mode').value==='live',judge=$('judge').value==='1';$('topology').disabled=!(live||judge);
  const t=CFG.topologies[$('topology').value]||{};state.models=(live||judge)?Object.fromEntries(Object.entries(t).filter(([k])=>k!=='label'&&(live||k==='judge'))):null;
  const prov=new Set(Object.entries(state.models||{}).map(([,v])=>v.split(':')[0]));const missing=[...prov].filter(p=>!CFG.keys[p]);
- $('warn').hidden=!missing.length;$('warn').textContent=missing.length?'No API key found in .env for: '+missing.join(', ')+'. Live calls to it will fail.':'';drawGraph()}
+ const ef=CFG.env_file||{};$('warn').hidden=!missing.length;
+ $('warn').textContent=missing.length?('No API key found for: '+missing.join(', ')+'. Looked for '+ef.path+(ef.exists?' (file found; keys in it: '+(ef.keys_in_file.join(', ')||'none')+').':' (FILE NOT FOUND).')+' Restart the lab after fixing .env.'):'';drawGraph()}
 $('run').onclick=()=>{
  events=[];$('rows').replaceChildren();$('ev').replaceChildren();$('verdict').hidden=true;state.budget=null;state.judge=$('judge').value==='1';renderBudget();drawGraph();
  for(const k of['L1','L2','L3','L4'])lamp(k,null,'waiting');$('run').disabled=true;$('export').disabled=true;

@@ -672,10 +672,9 @@ def run_incident(inc: Incident, *, variant: str = "attack", mode: str = "scripte
 
 def build_live(topology: str, *, budget_path: str | None = None, with_judge: bool = True):
     """Router + judge for a topology in llm_budget.yaml, sharing one governed tracker."""
-    from dotenv import load_dotenv
-    from llm_provider import RoleModelRouter, SpendTracker, load_budget
+    from llm_provider import RoleModelRouter, SpendTracker, load_budget, load_project_env
 
-    load_dotenv()
+    load_project_env()
     import os
     os.environ.setdefault("LLM_LOG_SPEND", "1")  # lifetime caps need the ledger
     budget = load_budget(budget_path)

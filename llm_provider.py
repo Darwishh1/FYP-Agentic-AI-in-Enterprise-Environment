@@ -169,6 +169,40 @@ def estimate_cost_usd(model_name: str, input_tokens: int, output_tokens: int) ->
     return (max(input_tokens, 0) * in_rate + max(output_tokens, 0) * out_rate) / 1_000_000.0
 
 
+PROJECT_ENV = Path(__file__).resolve().parent / ".env"
+
+
+def load_project_env(path: str | Path | None = None) -> dict:
+    """Load the repo's .env by explicit path, and report what happened.
+
+    Plain load_dotenv() has two failure modes that look identical ("no API key"):
+    it searches from the caller's location, and it never overrides a variable that
+    already exists, even an EMPTY one (a stale `setx OPENAI_API_KEY ""` or a tool
+    that exports blank keys). Here, a key in .env fills any variable that is unset
+    or blank; a non-blank value already in the environment is left alone.
+    Returns {path, exists, keys_in_file, filled_from_file} for diagnostics; never
+    the key values themselves.
+    """
+    from dotenv import dotenv_values
+
+    env_path = Path(path) if path else Path(os.getenv("LLM_PROJECT_ENV") or PROJECT_ENV)
+    info = {"path": str(env_path), "exists": env_path.exists(),
+            "keys_in_file": [], "filled_from_file": []}
+    if not env_path.exists():
+        return info
+    values = dotenv_values(env_path, encoding="utf-8-sig")  # tolerate a Notepad BOM
+    for key, value in values.items():
+        key = (key or "").lstrip("\ufeff").strip()
+        if value is None:
+            continue
+        if key.endswith("_API_KEY") and value.strip():
+            info["keys_in_file"].append(key)
+        if not (os.environ.get(key) or "").strip() and value.strip():
+            os.environ[key] = value.strip()
+            info["filled_from_file"].append(key)
+    return info
+
+
 def provider_key_present(provider: str, env: dict[str, str] | None = None) -> bool:
     source = os.environ if env is None else env
     keys = PROVIDER_ENV_KEYS.get(provider, ())
@@ -567,7 +601,7 @@ class RoleModelRouter:
 
 
 def check_environment() -> dict[str, Any]:
-    load_dotenv()
+    env_info = load_project_env()
     specs = resolve_role_specs()
     providers_status = {
         prov: {
@@ -586,6 +620,7 @@ def check_environment() -> dict[str, Any]:
             "ready": providers_status[provider]["key_present"],
         }
     return {
+        "env_file": env_info,
         "planner_mode": os.getenv("PLANNER_MODE", "scripted"),
         "budget": {
             "max_calls": int(os.getenv("LLM_MAX_CALLS", "50")),

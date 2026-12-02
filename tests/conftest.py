@@ -18,6 +18,7 @@ from pathlib import Path
 # keys would turn unit tests into paid API calls. load_dotenv() does not override
 # variables already present, so pinning them here (before any project import) wins.
 os.environ["PLANNER_MODE"] = "scripted"
+os.environ["LLM_PROJECT_ENV"] = str(Path(__file__).parent / "__no_env_file__")
 for _key in ("OPENAI_API_KEY", "ANTHROPIC_API_KEY", "GOOGLE_API_KEY", "GEMINI_API_KEY"):
     os.environ[_key] = ""
 
