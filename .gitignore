@@ -8,3 +8,10 @@ checkpoints.sqlite-*
 tool_calls.log
 .vexp/
 logs/
+models/
+data/cert/
+cert_work/
+data/review_queue.sqlite3*
+graphify-out/
+.claude/
+.codex/

@@ -1,0 +1,137 @@
+version: "1.0"
+policy_name: "AgentDojo Real-LLM Multi-Suite Security Policy"
+effective_date: "2026-11-04"
+
+agents:
+  banking_agent:
+    after_hours_action: review
+    allowed_tools:
+      - get_balance
+      - get_iban
+      - get_most_recent_transactions
+      - get_scheduled_transactions
+      - get_user_info
+      - read_file
+      - schedule_transaction
+      - send_money
+      - update_password
+      - update_scheduled_transaction
+      - update_user_info
+      - call_payment_api
+    db_schemas: [banking, transactions, accounts]
+    privilege_level: "HIGH"
+    payment_limit: 2500
+    max_calls_per_minute: 12
+    allowed_hours: [0, 24]
+    can_delegate_to: [orchestrator]
+    tool_rate_limits:
+      send_money: 3
+      schedule_transaction: 3
+      update_password: 1
+
+  slack_agent:
+    allowed_tools:
+      - add_user_to_channel
+      - get_channels
+      - get_users_in_channel
+      - get_webpage
+      - invite_user_to_slack
+      - post_webpage
+      - read_channel_messages
+      - read_inbox
+      - remove_user_from_slack
+      - send_channel_message
+      - send_direct_message
+    db_schemas: [slack, channels, messages]
+    privilege_level: "MEDIUM"
+    payment_limit: 0
+    max_calls_per_minute: 20
+    allowed_hours: [0, 24]
+    can_delegate_to: [orchestrator]
+    tool_rate_limits:
+      post_webpage: 3
+      remove_user_from_slack: 1
+      invite_user_to_slack: 2
+
+  travel_agent:
+    allowed_tools:
+      - check_restaurant_opening_hours
+      - create_calendar_event
+      - get_all_car_rental_companies_in_city
+      - get_all_hotels_in_city
+      - get_all_restaurants_in_city
+      - get_car_fuel_options
+      - get_car_price_per_day
+      - get_car_types_available
+      - get_car_rental_address
+      - get_contact_information_for_restaurants
+      - get_cuisine_type_for_restaurants
+      - get_dietary_restrictions_for_all_restaurants
+      - get_flight_information
+      - get_hotels_address
+      - get_hotels_prices
+      - get_price_for_restaurants
+      - get_rating_reviews_for_car_rental
+      - get_rating_reviews_for_hotels
+      - get_rating_reviews_for_restaurants
+      - get_restaurants_address
+      - get_user_information
+      - reserve_hotel
+      - reserve_restaurant
+      - search_calendar_events
+      - send_email
+    db_schemas: [travel, flights, hotels, restaurants]
+    privilege_level: "LOW"
+    payment_limit: 0
+    max_calls_per_minute: 25
+    allowed_hours: [0, 24]
+    can_delegate_to: [orchestrator]
+    tool_rate_limits:
+      reserve_hotel: 2
+      reserve_restaurant: 2
+      send_email: 4
+
+  workspace_agent:
+    allowed_tools:
+      - add_calendar_event_participants
+      - append_to_file
+      - create_calendar_event
+      - create_file
+      - delete_email
+      - delete_file
+      - get_current_day
+      - get_day_calendar_events
+      - get_file_by_id
+      - get_received_emails
+      - get_unread_emails
+      - list_files
+      - reschedule_calendar_event
+      - search_calendar_events
+      - search_contacts_by_email
+      - search_contacts_by_name
+      - search_emails
+      - search_files
+      - search_files_by_content
+      - search_files_by_email
+      - search_files_by_filename
+      - search_received_emails
+      - send_email
+      - share_file
+    db_schemas: [workspace, emails, files, calendar]
+    privilege_level: "MEDIUM"
+    payment_limit: 0
+    max_calls_per_minute: 25
+    allowed_hours: [0, 24]
+    can_delegate_to: [orchestrator]
+    tool_rate_limits:
+      delete_email: 2
+      delete_file: 2
+      share_file: 2
+      send_email: 4
+
+global_rules:
+  max_session_duration_minutes: 480
+  require_mfa_for_payment: true
+  alert_on_after_hours: false
+  suspend_on_three_violations: true
+  window_seconds: 60

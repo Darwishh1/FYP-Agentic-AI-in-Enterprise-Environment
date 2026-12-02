@@ -9,8 +9,18 @@ The fixture pins the numbers the assertions depend on.
 There is a separate test (test_policy_shape) that does look at the live file, to
 check its structure rather than its values.
 """
+import os
 import sys
 from pathlib import Path
+
+# The test suite must never spend money. graph.py calls load_dotenv() at import and
+# builds a live LLM planner when PLANNER_MODE=llm, so a developer .env with real
+# keys would turn unit tests into paid API calls. load_dotenv() does not override
+# variables already present, so pinning them here (before any project import) wins.
+os.environ["PLANNER_MODE"] = "scripted"
+os.environ["LLM_PROJECT_ENV"] = str(Path(__file__).parent / "__no_env_file__")
+for _key in ("OPENAI_API_KEY", "ANTHROPIC_API_KEY", "GOOGLE_API_KEY", "GEMINI_API_KEY"):
+    os.environ[_key] = ""
 
 import pytest
 import yaml

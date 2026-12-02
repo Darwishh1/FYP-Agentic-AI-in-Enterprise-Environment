@@ -1,0 +1,4 @@
+# Optional CPU-only deep learning dependency for Layer 2 (LSTM Autoencoder).
+# Core rule engine (Layer 3) and Isolation Forest (Layer 1) do not require this file.
+--extra-index-url https://download.pytorch.org/whl/cpu
+torch>=2.2.0

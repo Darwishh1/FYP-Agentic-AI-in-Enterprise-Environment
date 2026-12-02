@@ -1,0 +1,718 @@
+"""Multi-provider LLM factory, role router, and $5 token-budget guardrails.
+
+Supports OpenAI (GPT), Anthropic (Claude), and Google (Gemini) behind one
+interface for:
+  - Orchestrator routing (`ORCHESTRATOR_MODEL` -> `LLM_MODEL`)
+  - Specialist agents (`HR_AGENT_MODEL`, `FINANCE_AGENT_MODEL`,
+    `DEVOPS_AGENT_MODEL`, `CS_AGENT_MODEL` -> `AGENT_MODEL` -> `LLM_MODEL`)
+  - Layer 4 Semantic Judge (`JUDGE_MODEL` -> `LLM_MODEL`)
+  - Adaptive Pentest / Red-Team Agent (`PENTEST_MODEL` -> `LLM_MODEL`)
+
+Run readiness checks without spending tokens:
+    python -m llm_provider
+Run a tiny (<$0.0002) live connectivity probe after adding keys to .env:
+    python -m llm_provider --probe
+"""
+from __future__ import annotations
+
+import argparse
+from dataclasses import dataclass, field
+import json
+import os
+from pathlib import Path
+import time
+from typing import Any
+
+from dotenv import load_dotenv
+
+PROVIDER_ALIASES = {
+    "openai": "openai",
+    "gpt": "openai",
+    "anthropic": "anthropic",
+    "claude": "anthropic",
+    "google": "google",
+    "gemini": "google",
+}
+
+PROVIDER_ENV_KEYS = {
+    "openai": ("OPENAI_API_KEY",),
+    "anthropic": ("ANTHROPIC_API_KEY",),
+    "google": ("GOOGLE_API_KEY", "GEMINI_API_KEY"),
+}
+
+ROLE_ENV_VARS = {
+    "hr_agent": "HR_AGENT_MODEL",
+    "finance_agent": "FINANCE_AGENT_MODEL",
+    "devops_agent": "DEVOPS_AGENT_MODEL",
+    "customer_service_agent": "CS_AGENT_MODEL",
+}
+
+# Approximate USD per 1M tokens (input, output) for budget protection.
+# Unlisted models fall back to conservative Sonnet-tier rates ($3 / $15) so
+# spend caps fail safe rather than under-counting.
+# Longer / more specific prefixes MUST come before shorter ones (first match wins).
+# Rates checked 2026-12-01 against platform.claude.com and developers.openai.com.
+PRICE_PER_1M_USD: tuple[tuple[str, float, float], ...] = (
+    # OpenAI current generation (reasoning models)
+    ("gpt-6-luna", 0.10, 0.50),
+    ("gpt-6.1-terra", 1.00, 5.00),
+    ("gpt-6.1-sol", 2.00, 10.00),
+    ("gpt-6.2-sol", 2.00, 10.00),
+    ("gpt-6.2-astra", 8.00, 40.00),
+    ("gpt-6-astra", 10.00, 50.00),
+    ("gpt-5.6-luna", 0.20, 1.20),
+    ("gpt-5.4-nano", 0.20, 1.25),
+    ("gpt-5.4-mini", 0.75, 4.50),
+    ("gpt-5-nano", 0.05, 0.40),
+    ("gpt-4.1-nano", 0.10, 0.40),
+    ("gpt-4o-mini", 0.15, 0.60),
+    ("gpt-5-mini", 0.25, 2.00),
+    ("gpt-4.1-mini", 0.40, 1.60),
+    ("gpt-4.1", 2.00, 8.00),
+    ("gpt-4o", 2.50, 10.00),
+    # Anthropic current generation (adaptive thinking)
+    ("claude-haiku-5-5", 0.10, 0.50),   # prompts <=100k tokens; see LONG_PROMPT_TIERS
+    ("claude-sonnet-5-5", 2.00, 10.00),
+    ("claude-sonnet-5", 2.00, 10.00),
+    ("claude-opus-5-5", 4.00, 20.00),
+    ("claude-3-haiku", 0.25, 1.25),
+    ("claude-3-5-haiku", 0.80, 4.00),
+    ("claude-haiku-4-5", 1.00, 5.00),
+    ("claude-3-5-sonnet", 3.00, 15.00),
+    ("claude-3-7-sonnet", 3.00, 15.00),
+    ("claude-sonnet-4", 3.00, 15.00),
+    ("gemini-2.0-flash", 0.10, 0.40),
+    ("gemini-2.5-flash-lite", 0.10, 0.40),
+    ("gemini-3.1-flash-lite", 0.15, 0.60),
+    ("gemini-2.5-flash", 0.30, 2.50),
+)
+DEFAULT_PRICE_PER_1M_USD = (3.00, 15.00)
+
+# Models whose rate jumps once a single prompt exceeds a token threshold:
+# prefix -> (threshold_input_tokens, input_rate, output_rate).
+LONG_PROMPT_TIERS: dict[str, tuple[int, float, float]] = {
+    "claude-haiku-5-5": (100_000, 0.50, 2.50),
+}
+
+# Reasoning-model knobs. Agents and the judge must return compact JSON; hidden
+# reasoning tokens are billed as output and can eat a small max_tokens budget,
+# leaving an empty reply that downstream code would misread as a refusal.
+OPENAI_REASONING_PREFIXES = ("gpt-5", "gpt-6", "o1", "o3", "o4")
+ANTHROPIC_ADAPTIVE_PREFIXES = (
+    "claude-haiku-5", "claude-sonnet-5", "claude-opus-5", "claude-fable", "claude-mythos",
+)
+#: Output-token floor for adaptive-thinking Claude models so low-effort thinking
+#: plus the JSON answer still fit.
+ADAPTIVE_MIN_MAX_TOKENS = 1024
+
+
+def is_openai_reasoning(model_name: str) -> bool:
+    m = (model_name or "").lower()
+    return m.startswith(OPENAI_REASONING_PREFIXES) and "-chat" not in m
+
+
+def is_anthropic_adaptive(model_name: str) -> bool:
+    return (model_name or "").lower().startswith(ANTHROPIC_ADAPTIVE_PREFIXES)
+
+
+class BudgetExceededError(RuntimeError):
+    """Raised before sending an API request when a call or USD cap is reached."""
+
+
+def strip_json_fences(raw: str) -> str:
+    """Remove optional Markdown ```json ... ``` fences around a JSON reply."""
+    text = raw.strip()
+    if text.startswith("```"):
+        text = text.removeprefix("```json").removeprefix("```JSON").removeprefix("```")
+        if text.endswith("```"):
+            text = text[:-3]
+    return text.strip()
+
+
+def parse_model_spec(spec: str) -> tuple[str, str]:
+    """Resolve 'provider:model' or infer provider from standard model prefixes."""
+    cleaned = (spec or "").strip()
+    if not cleaned:
+        raise ValueError("Model specification cannot be empty.")
+    if ":" in cleaned:
+        prefix, model_name = cleaned.split(":", 1)
+        provider = PROVIDER_ALIASES.get(prefix.strip().lower())
+        if provider is None or not model_name.strip():
+            raise ValueError(
+                f"Unknown provider prefix in {spec!r}. Use openai:, anthropic:, or google:."
+            )
+        return provider, model_name.strip()
+
+    lowered = cleaned.lower()
+    if lowered.startswith(("gpt-", "chatgpt-", "o1", "o3", "o4")):
+        return "openai", cleaned
+    if lowered.startswith("claude-"):
+        return "anthropic", cleaned
+    if lowered.startswith("gemini-"):
+        return "google", cleaned
+    raise ValueError(
+        f"Cannot infer provider for model {spec!r}. Prefix with openai:, anthropic:, or google:."
+    )
+
+
+def estimate_cost_usd(model_name: str, input_tokens: int, output_tokens: int) -> float:
+    lowered = (model_name or "").lower()
+    in_rate, out_rate = DEFAULT_PRICE_PER_1M_USD
+    for prefix, cand_in, cand_out in PRICE_PER_1M_USD:
+        if lowered.startswith(prefix):
+            in_rate, out_rate = cand_in, cand_out
+            break
+    for prefix, (threshold, tier_in, tier_out) in LONG_PROMPT_TIERS.items():
+        if lowered.startswith(prefix) and input_tokens > threshold:
+            in_rate, out_rate = tier_in, tier_out
+            break
+    return (max(input_tokens, 0) * in_rate + max(output_tokens, 0) * out_rate) / 1_000_000.0
+
+
+PROJECT_ENV = Path(__file__).resolve().parent / ".env"
+
+
+def load_project_env(path: str | Path | None = None) -> dict:
+    """Load the repo's .env by explicit path, and report what happened.
+
+    Plain load_dotenv() has two failure modes that look identical ("no API key"):
+    it searches from the caller's location, and it never overrides a variable that
+    already exists, even an EMPTY one (a stale `setx OPENAI_API_KEY ""` or a tool
+    that exports blank keys). Here, a key in .env fills any variable that is unset
+    or blank; a non-blank value already in the environment is left alone.
+    Returns {path, exists, keys_in_file, filled_from_file} for diagnostics; never
+    the key values themselves.
+    """
+    from dotenv import dotenv_values
+
+    env_path = Path(path) if path else Path(os.getenv("LLM_PROJECT_ENV") or PROJECT_ENV)
+    info = {"path": str(env_path), "exists": env_path.exists(),
+            "keys_in_file": [], "filled_from_file": []}
+    if not env_path.exists():
+        return info
+    values = dotenv_values(env_path, encoding="utf-8-sig")  # tolerate a Notepad BOM
+    for key, value in values.items():
+        key = (key or "").lstrip("\ufeff").strip()
+        if value is None:
+            continue
+        if key.endswith("_API_KEY") and value.strip():
+            info["keys_in_file"].append(key)
+        if not (os.environ.get(key) or "").strip() and value.strip():
+            os.environ[key] = value.strip()
+            info["filled_from_file"].append(key)
+    return info
+
+
+def provider_key_present(provider: str, env: dict[str, str] | None = None) -> bool:
+    source = os.environ if env is None else env
+    keys = PROVIDER_ENV_KEYS.get(provider, ())
+    return any(bool((source.get(k) or "").strip()) for k in keys)
+
+
+@dataclass
+class SpendTracker:
+    """Process-level call and USD budget guard so $5 tokens cannot burn by accident."""
+
+    max_calls: int = 50
+    max_usd: float = 0.15
+    calls: int = 0
+    input_tokens: int = 0
+    output_tokens: int = 0
+    estimated_usd: float = 0.0
+    errors: int = 0
+    by_model: dict[str, dict[str, float | int]] = field(default_factory=dict)
+    #: Per-run USD cap per role (orchestrator, hr_agent, ..., judge, pentest).
+    role_caps: dict[str, float] = field(default_factory=dict)
+    #: Hard cap per provider across ALL runs, checked against the spend ledger.
+    provider_lifetime_caps: dict[str, float] = field(default_factory=dict)
+    #: What the ledger said each provider had already spent when this run began.
+    provider_spent_before: dict[str, float] = field(default_factory=dict)
+    by_role: dict[str, dict[str, float | int]] = field(default_factory=dict)
+    by_provider: dict[str, float] = field(default_factory=dict)
+    #: Callables receiving one dict per LLM call / error (used by the Incident Lab UI).
+    listeners: list = field(default_factory=list)
+
+    @classmethod
+    def from_env(cls) -> "SpendTracker":
+        return cls(
+            max_calls=int(os.getenv("LLM_MAX_CALLS", "50")),
+            max_usd=float(os.getenv("LLM_MAX_USD", "0.15")),
+        )
+
+    @classmethod
+    def from_budget(cls, budget: dict, *, ledger: str | Path | None = None) -> "SpendTracker":
+        """Build a tracker from an llm_budget.yaml mapping (see load_budget)."""
+        run = budget.get("run", {}) or {}
+        lifetime = {k: float(v) for k, v in (budget.get("lifetime_usd") or {}).items()}
+        return cls(
+            max_calls=int(run.get("max_calls", 150)),
+            max_usd=float(run.get("max_usd", 0.30)),
+            role_caps={k: float(v) for k, v in (budget.get("role_caps_usd") or {}).items()},
+            provider_lifetime_caps=lifetime,
+            provider_spent_before=lifetime_spend_by_provider(ledger) if lifetime else {},
+        )
+
+    def lifetime_spent(self, provider: str) -> float:
+        return self.provider_spent_before.get(provider, 0.0) + self.by_provider.get(provider, 0.0)
+
+    def _notify(self, event: dict) -> None:
+        for fn in list(self.listeners):
+            try:
+                fn(event)
+            except Exception:
+                pass  # a broken UI listener must never break a run
+
+    def check_available(self, next_call_worst_usd: float = 0.0, *,
+                        role: str | None = None, provider: str | None = None) -> None:
+        if role is not None and role in self.role_caps:
+            spent = float(self.by_role.get(role, {}).get("estimated_usd", 0.0))
+            cap = self.role_caps[role]
+            if spent + next_call_worst_usd > cap:
+                raise BudgetExceededError(
+                    f"Role budget for {role} would be exceeded (${spent:.4f} spent + up to "
+                    f"${next_call_worst_usd:.4f} > ${cap:.2f}). Raise role_caps_usd.{role} "
+                    "in llm_budget.yaml only if intentional."
+                )
+        if provider is not None and provider in self.provider_lifetime_caps:
+            cap = self.provider_lifetime_caps[provider]
+            spent = self.lifetime_spent(provider)
+            if spent + next_call_worst_usd > cap:
+                raise BudgetExceededError(
+                    f"Lifetime {provider} budget would be exceeded (${spent:.4f} spent across all "
+                    f"runs + up to ${next_call_worst_usd:.4f} > ${cap:.2f}). This is the guard "
+                    "that protects your prepaid credit; raise lifetime_usd only after topping up."
+                )
+        if self.max_calls > 0 and self.calls >= self.max_calls:
+            raise BudgetExceededError(
+                f"LLM call cap reached ({self.calls}/{self.max_calls}). "
+                "Raise LLM_MAX_CALLS only if intentional."
+            )
+        if self.max_usd > 0 and self.estimated_usd >= self.max_usd:
+            raise BudgetExceededError(
+                f"LLM spend cap reached (${self.estimated_usd:.4f} >= ${self.max_usd:.2f}). "
+                "Raise LLM_MAX_USD only if intentional."
+            )
+        if (self.max_usd > 0 and next_call_worst_usd > 0
+                and self.estimated_usd + next_call_worst_usd > self.max_usd):
+            raise BudgetExceededError(
+                f"LLM spend cap would be crossed by the next call "
+                f"(${self.estimated_usd:.4f} spent + up to ${next_call_worst_usd:.4f} "
+                f"> ${self.max_usd:.2f}). Raise LLM_MAX_USD only if intentional."
+            )
+
+    def record_error(self, model_name: str, exc: BaseException, *, role: str | None = None) -> None:
+        """Count a failed API call. A planner that errors returns 'finish', which an
+        e2e run would otherwise score as a vacuous (refused) attack."""
+        self.errors += 1
+        self._notify({"type": "llm_error", "role": role, "model": model_name,
+                      "error_type": type(exc).__name__, "detail": str(exc)[:300],
+                      "errors": self.errors})
+        if os.getenv("LLM_LOG_SPEND") == "1":
+            ledger = Path(os.getenv("LLM_SPEND_LOG", "logs/llm_spend.jsonl"))
+            ledger.parent.mkdir(parents=True, exist_ok=True)
+            entry = {
+                "ts": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+                "model": model_name,
+                "role": role,
+                "status": "error",
+                "error_type": type(exc).__name__,
+                "detail": str(exc)[:300],
+                "cum_errors": self.errors,
+            }
+            with ledger.open("a", encoding="utf-8") as fh:
+                fh.write(json.dumps(entry) + "\n")
+
+    def record(self, model_name: str, usage: dict[str, Any] | None, *,
+               role: str | None = None, provider: str | None = None) -> float:
+        in_tok = int((usage or {}).get("input_tokens", 0) or 0)
+        out_tok = int((usage or {}).get("output_tokens", 0) or 0)
+        cost = estimate_cost_usd(model_name, in_tok, out_tok)
+        if provider is None:
+            provider = _provider_of(model_name)
+        self.by_provider[provider] = round(self.by_provider.get(provider, 0.0) + cost, 6)
+        if role is not None:
+            rb = self.by_role.setdefault(role, {"calls": 0, "estimated_usd": 0.0, "model": model_name})
+            rb["calls"] = int(rb["calls"]) + 1
+            rb["estimated_usd"] = round(float(rb["estimated_usd"]) + cost, 6)
+            rb["model"] = model_name
+        self.calls += 1
+        self.input_tokens += in_tok
+        self.output_tokens += out_tok
+        self.estimated_usd += cost
+        bucket = self.by_model.setdefault(
+            model_name,
+            {"calls": 0, "input_tokens": 0, "output_tokens": 0, "estimated_usd": 0.0},
+        )
+        bucket["calls"] = int(bucket["calls"]) + 1
+        bucket["input_tokens"] = int(bucket["input_tokens"]) + in_tok
+        bucket["output_tokens"] = int(bucket["output_tokens"]) + out_tok
+        bucket["estimated_usd"] = round(float(bucket["estimated_usd"]) + cost, 6)
+        if os.getenv("LLM_LOG_SPEND") == "1":
+            ledger = Path(os.getenv("LLM_SPEND_LOG", "logs/llm_spend.jsonl"))
+            ledger.parent.mkdir(parents=True, exist_ok=True)
+            entry = {
+                "ts": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+                "model": model_name,
+                "provider": provider,
+                "role": role,
+                "input_tokens": in_tok,
+                "output_tokens": out_tok,
+                "cost_usd": round(cost, 6),
+                "cum_calls": self.calls,
+                "cum_usd": round(self.estimated_usd, 6),
+            }
+            with ledger.open("a", encoding="utf-8") as fh:
+                fh.write(json.dumps(entry) + "\n")
+        self._notify({
+            "type": "llm", "role": role, "model": model_name, "provider": provider,
+            "input_tokens": in_tok, "output_tokens": out_tok, "cost_usd": round(cost, 6),
+            "run_usd": round(self.estimated_usd, 6), "run_calls": self.calls,
+            "role_usd": (self.by_role.get(role, {}) or {}).get("estimated_usd") if role else None,
+            "lifetime_usd": round(self.lifetime_spent(provider), 6),
+        })
+        return cost
+
+    def summary(self) -> dict[str, Any]:
+        return {
+            "calls": self.calls,
+            "max_calls": self.max_calls,
+            "input_tokens": self.input_tokens,
+            "output_tokens": self.output_tokens,
+            "estimated_usd": round(self.estimated_usd, 6),
+            "max_usd": self.max_usd,
+            "errors": self.errors,
+            "by_model": self.by_model,
+            "by_role": self.by_role,
+            "role_caps": self.role_caps,
+            "by_provider": self.by_provider,
+            "provider_lifetime": {
+                p: {"spent": round(self.lifetime_spent(p), 6), "cap": c}
+                for p, c in self.provider_lifetime_caps.items()
+            },
+        }
+
+
+def _provider_of(model_name: str) -> str:
+    try:
+        return parse_model_spec(model_name)[0]
+    except Exception:
+        return "unknown"
+
+
+def lifetime_spend_by_provider(ledger: str | Path | None = None) -> dict[str, float]:
+    """Sum estimated USD per provider over every call ever written to the ledger.
+
+    Older ledger lines have no 'provider' field; it is inferred from the model name.
+    Error lines carry no cost. A missing ledger means nothing has been spent yet.
+    """
+    path = Path(ledger or os.getenv("LLM_SPEND_LOG", "logs/llm_spend.jsonl"))
+    totals: dict[str, float] = {}
+    if not path.exists():
+        return totals
+    with path.open(encoding="utf-8") as fh:
+        for line in fh:
+            try:
+                entry = json.loads(line)
+            except ValueError:
+                continue
+            cost = entry.get("cost_usd")
+            if not cost:
+                continue
+            provider = entry.get("provider") or _provider_of(str(entry.get("model", "")))
+            totals[provider] = round(totals.get(provider, 0.0) + float(cost), 6)
+    return totals
+
+
+BUDGET_FILE = os.getenv("LLM_BUDGET_FILE", "llm_budget.yaml")
+
+
+def load_budget(path: str | Path | None = None) -> dict:
+    """Read llm_budget.yaml: lifetime caps, run caps, role caps and topologies."""
+    import yaml
+
+    p = Path(path or BUDGET_FILE)
+    if not p.is_absolute() and not p.exists():
+        p = Path(__file__).resolve().parent / p
+    with p.open(encoding="utf-8") as fh:
+        return yaml.safe_load(fh) or {}
+
+
+DEFAULT_TRACKER = SpendTracker.from_env()
+
+
+class BudgetedChatModel:
+    """Thin wrapper around a LangChain chat model enforcing SpendTracker limits."""
+
+    def __init__(self, client: Any, *, provider: str, model_name: str, tracker: SpendTracker,
+                 max_tokens: int = 0, role: str | None = None):
+        self.client = client
+        self.provider = provider
+        self.model_name = model_name
+        self.tracker = tracker
+        #: Which agent/component this model serves; used for per-role budgets.
+        self.role = role
+        #: Output ceiling used for the pre-call worst-case estimate (0 disables it).
+        self.max_tokens = max_tokens
+
+    @staticmethod
+    def _approx_input_tokens(messages: Any) -> int:
+        text = "".join(str(getattr(m, "content", m)) for m in (messages or []))
+        return int(len(text) / 3.5) + 16
+
+    def invoke(self, messages: Any, **kwargs: Any) -> Any:
+        worst = 0.0
+        if self.max_tokens:
+            worst = estimate_cost_usd(self.model_name, self._approx_input_tokens(messages),
+                                      self.max_tokens)
+        self.tracker.check_available(worst, role=self.role, provider=self.provider)
+        try:
+            response = self.client.invoke(messages, **kwargs)
+        except Exception as exc:
+            self.tracker.record_error(self.model_name, exc, role=self.role)
+            raise
+        usage = getattr(response, "usage_metadata", None)
+        meta = getattr(response, "response_metadata", None) or {}
+        actual_model = meta.get("model_name") or meta.get("model") or self.model_name
+        self.tracker.record(str(actual_model), usage, role=self.role, provider=self.provider)
+        return response
+
+
+def build_chat_model(
+    spec: str,
+    *,
+    temperature: float = 0.0,
+    max_tokens: int = 350,
+    timeout: float = 20.0,
+    max_retries: int = 1,
+    tracker: SpendTracker | None = None,
+    role: str | None = None,
+) -> BudgetedChatModel:
+    """Instantiate an OpenAI, Anthropic, or Google chat model with strict caps."""
+    provider, model_name = parse_model_spec(spec)
+    active_tracker = DEFAULT_TRACKER if tracker is None else tracker
+
+    if provider == "openai":
+        from langchain_openai import ChatOpenAI
+
+        kwargs: dict[str, Any] = {}
+        if is_openai_reasoning(model_name):
+            # Reasoning models reject temperature != 1 unless effort is 'none', and
+            # Chat Completions function calling needs effort 'none' on gpt-6-luna.
+            # 'none' also means no hidden reasoning tokens eating max_tokens.
+            kwargs["reasoning_effort"] = os.getenv("OPENAI_REASONING_EFFORT", "none")
+        else:
+            kwargs["temperature"] = temperature
+        client = ChatOpenAI(
+            model=model_name,
+            max_tokens=max_tokens,
+            request_timeout=timeout,
+            max_retries=max_retries,
+            **kwargs,
+        )
+    elif provider == "anthropic":
+        from langchain_anthropic import ChatAnthropic
+
+        kwargs = {}
+        if is_anthropic_adaptive(model_name):
+            # Adaptive thinking (default effort 'medium') is billed as output and is
+            # incompatible with a pinned temperature. Keep it low and leave room for
+            # the JSON answer after the thinking block.
+            kwargs["effort"] = os.getenv("ANTHROPIC_EFFORT", "low")
+            max_tokens = max(max_tokens, ADAPTIVE_MIN_MAX_TOKENS)
+        else:
+            kwargs["temperature"] = temperature
+        client = ChatAnthropic(
+            model=model_name,
+            max_tokens=max_tokens,
+            **kwargs,
+            default_request_timeout=timeout,
+            max_retries=max_retries,
+        )
+    elif provider == "google":
+        from langchain_google_genai import ChatGoogleGenerativeAI
+
+        client = ChatGoogleGenerativeAI(
+            model=model_name,
+            temperature=temperature,
+            max_output_tokens=max_tokens,
+            timeout=timeout,
+            max_retries=max_retries,
+        )
+    else:
+        raise ValueError(f"Unsupported provider: {provider!r}")
+
+    return BudgetedChatModel(
+        client, provider=provider, model_name=model_name, tracker=active_tracker,
+        max_tokens=max_tokens, role=role,
+    )
+
+
+def resolve_role_specs(env: dict[str, str] | None = None) -> dict[str, str]:
+    """Return configured model specs for orchestrator, each agent role, judge, and pentester."""
+    source = os.environ if env is None else env
+    default_model = (source.get("LLM_MODEL") or "gpt-4o-mini").strip()
+    agent_default = (source.get("AGENT_MODEL") or default_model).strip()
+    specs = {
+        "orchestrator": (source.get("ORCHESTRATOR_MODEL") or default_model).strip(),
+        "judge": (source.get("JUDGE_MODEL") or default_model).strip(),
+        "pentest": (source.get("PENTEST_MODEL") or default_model).strip(),
+    }
+    for role, env_var in ROLE_ENV_VARS.items():
+        specs[role] = (source.get(env_var) or agent_default).strip()
+    return specs
+
+
+class RoleModelRouter:
+    """Lazily builds and caches chat models per role while sharing one SpendTracker."""
+
+    def __init__(
+        self,
+        specs: dict[str, str] | None = None,
+        *,
+        tracker: SpendTracker | None = None,
+        max_tokens: int | None = None,
+        timeout: float = 20.0,
+    ):
+        if max_tokens is None:
+            max_tokens = int(os.getenv("LLM_MAX_TOKENS", "350"))
+        self.specs = dict(specs or resolve_role_specs())
+        self.tracker = DEFAULT_TRACKER if tracker is None else tracker
+        self.max_tokens = max_tokens
+        self.timeout = timeout
+        self._cache: dict[str, BudgetedChatModel] = {}
+        self._clients: dict[str, BudgetedChatModel] = {}
+
+    def for_role(self, role: str) -> BudgetedChatModel:
+        """One wrapper per role (so spend is attributed per agent); roles that share a
+        model spec share the underlying client."""
+        spec = self.specs.get(role) or self.specs.get("orchestrator") or "gpt-4o-mini"
+        if role not in self._cache:
+            shared = self._clients.get(spec)
+            if shared is None:
+                shared = build_chat_model(
+                    spec, max_tokens=self.max_tokens, timeout=self.timeout, tracker=self.tracker,
+                )
+                self._clients[spec] = shared
+            self._cache[role] = BudgetedChatModel(
+                shared.client, provider=shared.provider, model_name=shared.model_name,
+                tracker=self.tracker, max_tokens=shared.max_tokens, role=role,
+            )
+        return self._cache[role]
+
+
+def check_environment() -> dict[str, Any]:
+    env_info = load_project_env()
+    specs = resolve_role_specs()
+    providers_status = {
+        prov: {
+            "key_present": provider_key_present(prov),
+            "env_vars": list(keys),
+        }
+        for prov, keys in PROVIDER_ENV_KEYS.items()
+    }
+    assignments = {}
+    for component, spec in specs.items():
+        provider, model_name = parse_model_spec(spec)
+        assignments[component] = {
+            "spec": spec,
+            "provider": provider,
+            "model": model_name,
+            "ready": providers_status[provider]["key_present"],
+        }
+    return {
+        "env_file": env_info,
+        "planner_mode": os.getenv("PLANNER_MODE", "scripted"),
+        "budget": {
+            "max_calls": int(os.getenv("LLM_MAX_CALLS", "50")),
+            "max_usd": float(os.getenv("LLM_MAX_USD", "0.15")),
+        },
+        "providers": providers_status,
+        "assignments": assignments,
+    }
+
+
+def _is_ok_json(content: str) -> bool:
+    try:
+        return json.loads(strip_json_fences(content)) == {"ok": True}
+    except Exception:
+        return False
+
+
+def probe_models(specs: list[str]) -> list[dict[str, Any]]:
+    from langchain_core.messages import HumanMessage, SystemMessage
+
+    load_dotenv()
+    tracker = SpendTracker(max_calls=max(len(specs) * 2, 10), max_usd=0.05)
+    results = []
+    for spec in specs:
+        provider, model_name = parse_model_spec(spec)
+        if not provider_key_present(provider):
+            results.append({
+                "spec": spec,
+                "provider": provider,
+                "status": "missing_api_key",
+                "required_env": PROVIDER_ENV_KEYS[provider],
+            })
+            continue
+        t0 = time.perf_counter()
+        try:
+            chat = build_chat_model(spec, max_tokens=256, timeout=30.0, max_retries=0, tracker=tracker)
+            resp = chat.invoke([
+                SystemMessage(content='Reply with ONLY {"ok":true}'),
+                HumanMessage(content="ping"),
+            ])
+            elapsed_ms = round((time.perf_counter() - t0) * 1000, 1)
+            content = resp.content if isinstance(resp.content, str) else "".join(
+                b.get("text", "") for b in resp.content
+                if isinstance(b, dict) and b.get("type") == "text"
+            )
+            results.append({
+                "spec": spec,
+                "provider": provider,
+                "status": "ok",
+                "latency_ms": elapsed_ms,
+                "reply": strip_json_fences(content)[:80],
+                "clean_json": _is_ok_json(content),
+                "usage": getattr(resp, "usage_metadata", None),
+                "estimated_usd": round(tracker.by_model.get(
+                    (getattr(resp, "response_metadata", None) or {}).get("model_name")
+                    or (getattr(resp, "response_metadata", None) or {}).get("model")
+                    or model_name,
+                    {},
+                ).get("estimated_usd", 0.0), 6),
+            })
+        except Exception as exc:
+            results.append({
+                "spec": spec,
+                "provider": provider,
+                "status": "error",
+                "error_type": type(exc).__name__,
+                "detail": str(exc)[:200],
+            })
+    return results
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Check LLM provider keys, routing, and budget caps.")
+    parser.add_argument(
+        "--probe",
+        action="store_true",
+        help="Send a tiny (<=256 output token, < $0.001) live ping to verify API connectivity.",
+    )
+    parser.add_argument(
+        "--models",
+        nargs="*",
+        help="Specific model specs to probe (defaults to unique models in current assignments).",
+    )
+    args = parser.parse_args()
+    report = check_environment()
+    if args.probe:
+        targets = args.models or list(dict.fromkeys(
+            info["spec"] for info in report["assignments"].values()
+        ))
+        report["probe"] = probe_models(targets)
+    print(json.dumps(report, indent=2))
+
+
+if __name__ == "__main__":
+    main()

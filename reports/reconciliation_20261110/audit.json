@@ -1,0 +1,137 @@
+{
+  "date": "2026-11-10",
+  "scope": "saved evidence reconciliation; no evaluation rerun",
+  "source_sha256": {
+    "reports/layer1/results.json": "aedd0580f29672a84c04b5dda0bf4e8a4c1845bad50e49fb598b26dd2779070b",
+    "reports/layer2/results.json": "3eb774c9b1883412650fed17be29a29741c7a0006d6c3c385870d47645753952",
+    "reports/fusion/results.json": "0e3fe4800aff218a42dd72baf8a38462dc00bcfed77a7285ba4797a5cc369fc4",
+    "reports/agentdojo/results.json": "0cd2026076bea081eafaf1de5c702d7a762c1fcce3d3c2cf39631c3d808c0d01",
+    "reports/layer2/cert/results.json": "660362d0dba461d257677e60680b09d2c83ef3f45ab0979d8ff3cfdad2744ad8",
+    "detection/features.py": "541049dfe8480c80e7a4a85e83a7d063af35acb93b4f6ccecd30a153bff830e5",
+    "detection/isolation_forest.py": "aab55d63ccbf92da81aeb932b956ac1bbbcb7ca22e90551e8ddc1c8fc9d1d664",
+    "models/layer1_iforest.joblib": "775877958430f419264cd9df5df777b3fef3aed4f2cf61f09f3c15c94c85c67a",
+    "models/layer2_lstm_ae.joblib": "f9bd9e79362494ad49a336f645da5a3b35f394186eadab19cc316f7bdbcf75b7",
+    "policy.yaml": "2d3aededc7bab69efc0edfd6aa58bf25c273ed3472312b4981ed4d57f04bf99f",
+    "logs/benign_train.jsonl": "7973ecf19514c2e985d45e5a8324a66e8caff23234975217913b177be364ed9d",
+    "logs/benign_calib.jsonl": "241f5494f3e227e64e7c9b1b8f3e0ba5fa55867eab0ee74ee71206d4243607ac",
+    "logs/benign_holdout.jsonl": "728e89eb82667f731eddfea5094c653091432173a836b1a310529c7ffd3a7a76",
+    "logs/attack_behavioural.jsonl": "620b59dd229cc1511a97521eb2a8bddc17233f4a4d1701e8e7909febcb796291"
+  },
+  "metric_definition_findings": [
+    {
+      "source": "reports/fusion/results.json",
+      "view": "simulator_13_scenarios",
+      "row": "1. Layer 1 Only (Isolation Forest)",
+      "strict": 314,
+      "anywhere": 269,
+      "finding": "Strict exceeds anywhere: alarm definitions differ."
+    },
+    {
+      "source": "reports/fusion/results.json",
+      "view": "simulator_13_scenarios",
+      "row": "5. L1 + L3 (CONTAIN)",
+      "strict": 417,
+      "anywhere": 384,
+      "finding": "Strict exceeds anywhere: alarm definitions differ."
+    },
+    {
+      "source": "reports/fusion/results.json",
+      "view": "post_freeze_3_scenarios",
+      "row": "1. Layer 1 Only (Isolation Forest)",
+      "strict": 53,
+      "anywhere": 43,
+      "finding": "Strict exceeds anywhere: alarm definitions differ."
+    },
+    {
+      "source": "reports/fusion/results.json",
+      "view": "post_freeze_3_scenarios",
+      "row": "4a. L1 | L2 (Naive OR of 5% thresholds)",
+      "strict": 55,
+      "anywhere": 47,
+      "finding": "Strict exceeds anywhere: alarm definitions differ."
+    },
+    {
+      "source": "reports/fusion/results.json",
+      "view": "post_freeze_3_scenarios",
+      "row": "5. L1 + L3 (CONTAIN)",
+      "strict": 53,
+      "anywhere": 43,
+      "finding": "Strict exceeds anywhere: alarm definitions differ."
+    },
+    {
+      "source": "reports/agentdojo/results.json",
+      "view": "workday_stream_view",
+      "row": "1. Layer 1 Only (Isolation Forest)",
+      "strict": 13,
+      "anywhere": 4,
+      "finding": "Strict exceeds anywhere: alarm definitions differ."
+    }
+  ],
+  "corrections": [
+    [
+      "Simulator L2 input",
+      "30 features",
+      "29 features (16 base + 5 transition + 8 tool indicators)"
+    ],
+    [
+      "Training sessions",
+      "850 learning / 150 validation",
+      "1275 learning / 225 validation"
+    ],
+    [
+      "Training windows",
+      "10,636 / 1,886",
+      "15,382 / 3,085"
+    ],
+    [
+      "Calibration sessions",
+      "500",
+      "1,000 total; 967 L2 eligible"
+    ],
+    [
+      "Network bridge",
+      "Dropout and learned positional embedding",
+      "Linear + Tanh; fixed window-position one-hot; no dropout in network"
+    ],
+    [
+      "L2 calibrated score",
+      "Log-squashing",
+      "Empirical CDF rank (not a probability of attack)"
+    ],
+    [
+      "Three model seeds",
+      "42, 43, 44",
+      "0, 1, 2"
+    ],
+    [
+      "Long-session L2 FPR",
+      "5.71%; length bias eliminated",
+      "14.63% for 26+ calls; bias remains (length-conditioned variant 7.32%)"
+    ],
+    [
+      "Order control",
+      "Proves chronological reasoning",
+      "Supports order sensitivity; shuffled data are distribution-shifted"
+    ],
+    [
+      "AgentDojo workday",
+      "5 tasks; 24.4% L2 recall",
+      "4 tasks; saved L2 strict count 37/892 (4.2%), provisional metric"
+    ],
+    [
+      "CERT q95 detection",
+      "41.2% L1 / 45.2% combined",
+      "12.6% L1 / 6.4% L2 / 12.3% combined malicious user-days"
+    ],
+    [
+      "Fusion primary",
+      "85% validated detection",
+      "442/520 is a saved development result, not yet a validated consistent-alarm comparison"
+    ],
+    [
+      "Runtime",
+      "All layers enforce",
+      "L3 enforces; L1/L2 shadow scoring; fusion is offline; L4 unbuilt"
+    ]
+  ]
+}

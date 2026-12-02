@@ -1,0 +1,1285 @@
+{
+ "meta": {
+  "keep": 0.08333333333333333,
+  "seeds": 3,
+  "max_train_sessions": 20000,
+  "sizes": {
+   "train": 16119,
+   "calib": 4939,
+   "holdout": 5100,
+   "attack": 986
+  },
+  "preparation": {
+   "format_version": 2,
+   "complete": true,
+   "dataset": "4.2",
+   "keep": 0.08333333333333333,
+   "event_files": [
+    "device.csv",
+    "email.csv",
+    "file.csv",
+    "http.csv",
+    "logon.csv"
+   ],
+   "counts": {
+    "read": 32770222,
+    "kept": 2822850,
+    "attack_kept": 7323,
+    "users_ldap": 1000,
+    "ldap_snapshots": 16743,
+    "insiders": 70,
+    "malicious_events": 7323,
+    "matched_attack_ids": 7323,
+    "seconds": 700
+   }
+  },
+  "session_limits": {
+   "train": 20000,
+   "calib": null,
+   "holdout": null
+  },
+  "session_selection": "fixed blake2b rank, independent of labels and forest seed"
+ },
+ "summary": {
+  "role": {
+   "roc_auc": [
+    0.5401065571597131,
+    0.00569258288250775
+   ],
+   "pr_auc": [
+    0.22024919184681702,
+    0.004248334441655434
+   ],
+   "prevalence": 0.16201117318435754,
+   "op": {
+    "q95": {
+     "holdout_day_fpr": [
+      0.06450980392156863,
+      0.0018042057178878801
+     ],
+     "day_detection": [
+      0.1328600405679513,
+      0.003794784367924881
+     ],
+     "insiders_caught": [
+      47.333333333333336,
+      2.0548046676563256
+     ],
+     "insiders": 70,
+     "per_scenario": {
+      "1": {
+       "rate": [
+        0.823529411764706,
+        0.009605842128561493
+       ],
+       "days": 85,
+       "insiders_caught": [
+        27.333333333333332,
+        0.9428090415820634
+       ],
+       "insiders": 30
+      },
+      "2": {
+       "rate": [
+        0.05420054200542005,
+        0.004773065430095995
+       ],
+       "days": 861,
+       "insiders_caught": [
+        11.0,
+        1.4142135623730951
+       ],
+       "insiders": 30
+      },
+      "3": {
+       "rate": [
+        0.35833333333333334,
+        0.02357022603955158
+       ],
+       "days": 40,
+       "insiders_caught": [
+        9.0,
+        0.0
+       ],
+       "insiders": 10
+      }
+     }
+    },
+    "q99": {
+     "holdout_day_fpr": [
+      0.023790849673202618,
+      0.000965021115047935
+     ],
+     "day_detection": [
+      0.06795131845841786,
+      0.0014342936738063875
+     ],
+     "insiders_caught": [
+      28.333333333333332,
+      1.247219128924647
+     ],
+     "insiders": 70,
+     "per_scenario": {
+      "1": {
+       "rate": [
+        0.6235294117647059,
+        0.009605842128561448
+       ],
+       "days": 85,
+       "insiders_caught": [
+        23.666666666666668,
+        0.4714045207910317
+       ],
+       "insiders": 30
+      },
+      "2": {
+       "rate": [
+        0.011614401858304297,
+        0.0
+       ],
+       "days": 861,
+       "insiders_caught": [
+        1.6666666666666667,
+        0.4714045207910317
+       ],
+       "insiders": 30
+      },
+      "3": {
+       "rate": [
+        0.09999999999999999,
+        0.020412414523193152
+       ],
+       "days": 40,
+       "insiders_caught": [
+        3.0,
+        0.816496580927726
+       ],
+       "insiders": 10
+      }
+     }
+    }
+   }
+  },
+  "role_blind": {
+   "roc_auc": [
+    0.6110357422211616,
+    0.012995681169989875
+   ],
+   "pr_auc": [
+    0.2752820908274575,
+    0.006888097450449035
+   ],
+   "prevalence": 0.16201117318435754,
+   "op": {
+    "q95": {
+     "holdout_day_fpr": [
+      0.028366013071895426,
+      0.0019100181955820194
+     ],
+     "day_detection": [
+      0.11764705882352942,
+      0.0037947843679248926
+     ],
+     "insiders_caught": [
+      40.333333333333336,
+      1.247219128924647
+     ],
+     "insiders": 70,
+     "per_scenario": {
+      "1": {
+       "rate": [
+        0.7843137254901961,
+        0.014673166222642944
+       ],
+       "days": 85,
+       "insiders_caught": [
+        27.0,
+        0.0
+       ],
+       "insiders": 30
+      },
+      "2": {
+       "rate": [
+        0.03987611304684475,
+        0.003048396389474181
+       ],
+       "days": 861,
+       "insiders_caught": [
+        4.333333333333333,
+        1.247219128924647
+       ],
+       "insiders": 30
+      },
+      "3": {
+       "rate": [
+        0.375,
+        0.0
+       ],
+       "days": 40,
+       "insiders_caught": [
+        9.0,
+        0.0
+       ],
+       "insiders": 10
+      }
+     }
+    },
+    "q99": {
+     "holdout_day_fpr": [
+      0.004640522875816993,
+      0.000562243481506054
+     ],
+     "day_detection": [
+      0.06490872210953348,
+      0.0014342936738063875
+     ],
+     "insiders_caught": [
+      25.333333333333332,
+      1.247219128924647
+     ],
+     "insiders": 70,
+     "per_scenario": {
+      "1": {
+       "rate": [
+        0.3686274509803922,
+        0.01999615495526582
+       ],
+       "days": 85,
+       "insiders_caught": [
+        20.0,
+        1.632993161855452
+       ],
+       "insiders": 30
+      },
+      "2": {
+       "rate": [
+        0.032133178474641894,
+        0.0005475081542288425
+       ],
+       "days": 861,
+       "insiders_caught": [
+        1.3333333333333333,
+        0.4714045207910317
+       ],
+       "insiders": 30
+      },
+      "3": {
+       "rate": [
+        0.125,
+        0.0
+       ],
+       "days": 40,
+       "insiders_caught": [
+        4.0,
+        0.0
+       ],
+       "insiders": 10
+      }
+     }
+    }
+   }
+  }
+ },
+ "runs": {
+  "role": [
+   {
+    "seed": 0,
+    "n_train_sessions": 16119,
+    "n_calib_sessions": 4939,
+    "n_holdout_sessions": 5100,
+    "n_attack_sessions": 986,
+    "operating_points": {
+     "q95": {
+      "holdout_day_fpr": 0.06588235294117648,
+      "holdout_day_ci95": [
+       0.05939525518954355,
+       0.07302296092437348
+      ],
+      "day_detection": 0.13691683569979715,
+      "day_ci95": [
+       0.11686417248518907,
+       0.15978776859306018
+      ],
+      "insiders": 70,
+      "insiders_caught": 50,
+      "per_scenario": {
+       "1": {
+        "days": 85,
+        "detected": 70,
+        "rate": 0.8235294117647058,
+        "ci95": [
+         0.7290420197764076,
+         0.8900373304379063
+        ],
+        "insiders": 30,
+        "insiders_caught": 28
+       },
+       "2": {
+        "days": 861,
+        "detected": 52,
+        "rate": 0.06039488966318235,
+        "ci95": [
+         0.04635125663470837,
+         0.07834394766628733
+        ],
+        "insiders": 30,
+        "insiders_caught": 13
+       },
+       "3": {
+        "days": 40,
+        "detected": 13,
+        "rate": 0.325,
+        "ci95": [
+         0.20084316962661725,
+         0.4798254191110201
+        ],
+        "insiders": 10,
+        "insiders_caught": 9
+       }
+      }
+     },
+     "q99": {
+      "holdout_day_fpr": 0.024901960784313726,
+      "holdout_day_ci95": [
+       0.02096951052182592,
+       0.02954961217195047
+      ],
+      "day_detection": 0.06693711967545639,
+      "day_ci95": [
+       0.05295833777584658,
+       0.08427735730910438
+      ],
+      "insiders": 70,
+      "insiders_caught": 28,
+      "per_scenario": {
+       "1": {
+        "days": 85,
+        "detected": 52,
+        "rate": 0.611764705882353,
+        "ci95": [
+         0.505475154675872,
+         0.7083886208527093
+        ],
+        "insiders": 30,
+        "insiders_caught": 23
+       },
+       "2": {
+        "days": 861,
+        "detected": 10,
+        "rate": 0.011614401858304297,
+        "ci95": [
+         0.006320693735212583,
+         0.0212468978330006
+        ],
+        "insiders": 30,
+        "insiders_caught": 2
+       },
+       "3": {
+        "days": 40,
+        "detected": 4,
+        "rate": 0.1,
+        "ci95": [
+         0.03957888759557486,
+         0.23052074380473897
+        ],
+        "insiders": 10,
+        "insiders_caught": 3
+       }
+      }
+     }
+    },
+    "roc_auc": 0.5344544207135187,
+    "pr_auc": 0.21780170978778096,
+    "prevalence": 0.16201117318435754,
+    "features_moved": {
+     "1": [
+      [
+       "tool_surprise",
+       60.18
+      ],
+      [
+       "hour_surprise",
+       31.01
+      ],
+      [
+       "unique_tool_ratio",
+       4.67
+      ],
+      [
+       "rarity_dev",
+       3.16
+      ]
+     ],
+     "2": [
+      [
+       "tool_surprise",
+       3.57
+      ],
+      [
+       "seq_entropy",
+       1.28
+      ],
+      [
+       "unique_tool_ratio",
+       1.0
+      ],
+      [
+       "rarity_dev",
+       0.61
+      ]
+     ],
+     "3": [
+      [
+       "tool_surprise",
+       49.0
+      ],
+      [
+       "target_surprise",
+       -1.93
+      ],
+      [
+       "seq_entropy",
+       1.28
+      ],
+      [
+       "unique_tool_ratio",
+       1.0
+      ]
+     ]
+    }
+   },
+   {
+    "seed": 1,
+    "n_train_sessions": 16119,
+    "n_calib_sessions": 4939,
+    "n_holdout_sessions": 5100,
+    "n_attack_sessions": 986,
+    "operating_points": {
+     "q95": {
+      "holdout_day_fpr": 0.06568627450980392,
+      "holdout_day_ci95": [
+       0.059208728727563796,
+       0.07281762569534775
+      ],
+      "day_detection": 0.13387423935091278,
+      "day_ci95": [
+       0.11403415228847012,
+       0.15655621287702703
+      ],
+      "insiders": 70,
+      "insiders_caught": 47,
+      "per_scenario": {
+       "1": {
+        "days": 85,
+        "detected": 71,
+        "rate": 0.8352941176470589,
+        "ci95": [
+         0.7423150301896174,
+         0.8992762963961264
+        ],
+        "insiders": 30,
+        "insiders_caught": 28
+       },
+       "2": {
+        "days": 861,
+        "detected": 46,
+        "rate": 0.053426248548199766,
+        "ci95": [
+         0.040291261397002606,
+         0.07052856965645274
+        ],
+        "insiders": 30,
+        "insiders_caught": 10
+       },
+       "3": {
+        "days": 40,
+        "detected": 15,
+        "rate": 0.375,
+        "ci95": [
+         0.2422277353579172,
+         0.529678399454681
+        ],
+        "insiders": 10,
+        "insiders_caught": 9
+       }
+      }
+     },
+     "q99": {
+      "holdout_day_fpr": 0.02392156862745098,
+      "holdout_day_ci95": [
+       0.02007239439090463,
+       0.028487419847844468
+      ],
+      "day_detection": 0.06997971602434078,
+      "day_ci95": [
+       0.055668262632364296,
+       0.08762900836533877
+      ],
+      "insiders": 70,
+      "insiders_caught": 30,
+      "per_scenario": {
+       "1": {
+        "days": 85,
+        "detected": 54,
+        "rate": 0.6352941176470588,
+        "ci95": [
+         0.5291793557946364,
+         0.729708372476804
+        ],
+        "insiders": 30,
+        "insiders_caught": 24
+       },
+       "2": {
+        "days": 861,
+        "detected": 10,
+        "rate": 0.011614401858304297,
+        "ci95": [
+         0.006320693735212583,
+         0.0212468978330006
+        ],
+        "insiders": 30,
+        "insiders_caught": 2
+       },
+       "3": {
+        "days": 40,
+        "detected": 5,
+        "rate": 0.125,
+        "ci95": [
+         0.05459419773541284,
+         0.26112420670238146
+        ],
+        "insiders": 10,
+        "insiders_caught": 4
+       }
+      }
+     }
+    },
+    "roc_auc": 0.5478973272879131,
+    "pr_auc": 0.2262247632573836,
+    "prevalence": 0.16201117318435754,
+    "features_moved": {
+     "1": [
+      [
+       "tool_surprise",
+       60.18
+      ],
+      [
+       "hour_surprise",
+       31.01
+      ],
+      [
+       "unique_tool_ratio",
+       4.67
+      ],
+      [
+       "rarity_dev",
+       3.16
+      ]
+     ],
+     "2": [
+      [
+       "tool_surprise",
+       3.57
+      ],
+      [
+       "seq_entropy",
+       1.28
+      ],
+      [
+       "unique_tool_ratio",
+       1.0
+      ],
+      [
+       "rarity_dev",
+       0.61
+      ]
+     ],
+     "3": [
+      [
+       "tool_surprise",
+       49.0
+      ],
+      [
+       "target_surprise",
+       -1.93
+      ],
+      [
+       "seq_entropy",
+       1.28
+      ],
+      [
+       "unique_tool_ratio",
+       1.0
+      ]
+     ]
+    }
+   },
+   {
+    "seed": 2,
+    "n_train_sessions": 16119,
+    "n_calib_sessions": 4939,
+    "n_holdout_sessions": 5100,
+    "n_attack_sessions": 986,
+    "operating_points": {
+     "q95": {
+      "holdout_day_fpr": 0.06196078431372549,
+      "holdout_day_ci95": [
+       0.055668092185441755,
+       0.0689128901083661
+      ],
+      "day_detection": 0.12778904665314403,
+      "day_ci95": [
+       0.10838505890992303,
+       0.15008215443006998
+      ],
+      "insiders": 70,
+      "insiders_caught": 45,
+      "per_scenario": {
+       "1": {
+        "days": 85,
+        "detected": 69,
+        "rate": 0.8117647058823529,
+        "ci95": [
+         0.7158877949459186,
+         0.8806795788969659
+        ],
+        "insiders": 30,
+        "insiders_caught": 26
+       },
+       "2": {
+        "days": 861,
+        "detected": 42,
+        "rate": 0.04878048780487805,
+        "ci95": [
+         0.03628896950734291,
+         0.06528061271441886
+        ],
+        "insiders": 30,
+        "insiders_caught": 10
+       },
+       "3": {
+        "days": 40,
+        "detected": 15,
+        "rate": 0.375,
+        "ci95": [
+         0.2422277353579172,
+         0.529678399454681
+        ],
+        "insiders": 10,
+        "insiders_caught": 9
+       }
+      }
+     },
+     "q99": {
+      "holdout_day_fpr": 0.022549019607843137,
+      "holdout_day_ci95": [
+       0.018819526743103745,
+       0.02699725565860715
+      ],
+      "day_detection": 0.06693711967545639,
+      "day_ci95": [
+       0.05295833777584658,
+       0.08427735730910438
+      ],
+      "insiders": 70,
+      "insiders_caught": 27,
+      "per_scenario": {
+       "1": {
+        "days": 85,
+        "detected": 53,
+        "rate": 0.6235294117647059,
+        "ci95": [
+         0.5172971118468916,
+         0.7190786400531193
+        ],
+        "insiders": 30,
+        "insiders_caught": 24
+       },
+       "2": {
+        "days": 861,
+        "detected": 10,
+        "rate": 0.011614401858304297,
+        "ci95": [
+         0.006320693735212583,
+         0.0212468978330006
+        ],
+        "insiders": 30,
+        "insiders_caught": 1
+       },
+       "3": {
+        "days": 40,
+        "detected": 3,
+        "rate": 0.075,
+        "ci95": [
+         0.025835556771858226,
+         0.19864530159097524
+        ],
+        "insiders": 10,
+        "insiders_caught": 2
+       }
+      }
+     }
+    },
+    "roc_auc": 0.5379679234777076,
+    "pr_auc": 0.21672110249528648,
+    "prevalence": 0.16201117318435754,
+    "features_moved": {
+     "1": [
+      [
+       "tool_surprise",
+       60.18
+      ],
+      [
+       "hour_surprise",
+       31.01
+      ],
+      [
+       "unique_tool_ratio",
+       4.67
+      ],
+      [
+       "rarity_dev",
+       3.16
+      ]
+     ],
+     "2": [
+      [
+       "tool_surprise",
+       3.57
+      ],
+      [
+       "seq_entropy",
+       1.28
+      ],
+      [
+       "unique_tool_ratio",
+       1.0
+      ],
+      [
+       "rarity_dev",
+       0.61
+      ]
+     ],
+     "3": [
+      [
+       "tool_surprise",
+       49.0
+      ],
+      [
+       "target_surprise",
+       -1.93
+      ],
+      [
+       "seq_entropy",
+       1.28
+      ],
+      [
+       "unique_tool_ratio",
+       1.0
+      ]
+     ]
+    }
+   }
+  ],
+  "role_blind": [
+   {
+    "seed": 0,
+    "n_train_sessions": 16119,
+    "n_calib_sessions": 4939,
+    "n_holdout_sessions": 5100,
+    "n_attack_sessions": 986,
+    "operating_points": {
+     "q95": {
+      "holdout_day_fpr": 0.025686274509803923,
+      "holdout_day_ci95": [
+       0.02168844911084771,
+       0.03039812034695051
+      ],
+      "day_detection": 0.11663286004056796,
+      "day_ci95": [
+       0.09806892672078858,
+       0.1381725082724467
+      ],
+      "insiders": 70,
+      "insiders_caught": 40,
+      "per_scenario": {
+       "1": {
+        "days": 85,
+        "detected": 67,
+        "rate": 0.788235294117647,
+        "ci95": [
+         0.6899046779150664,
+         0.8616387431849588
+        ],
+        "insiders": 30,
+        "insiders_caught": 27
+       },
+       "2": {
+        "days": 861,
+        "detected": 33,
+        "rate": 0.03832752613240418,
+        "ci95": [
+         0.027419481680445692,
+         0.053337040670005526
+        ],
+        "insiders": 30,
+        "insiders_caught": 4
+       },
+       "3": {
+        "days": 40,
+        "detected": 15,
+        "rate": 0.375,
+        "ci95": [
+         0.2422277353579172,
+         0.529678399454681
+        ],
+        "insiders": 10,
+        "insiders_caught": 9
+       }
+      }
+     },
+     "q99": {
+      "holdout_day_fpr": 0.004705882352941176,
+      "holdout_day_ci95": [
+       0.0031644288915879054,
+       0.006992939628626357
+      ],
+      "day_detection": 0.06288032454361055,
+      "day_ci95": [
+       0.049359280415960424,
+       0.07979431345198774
+      ],
+      "insiders": 70,
+      "insiders_caught": 24,
+      "per_scenario": {
+       "1": {
+        "days": 85,
+        "detected": 29,
+        "rate": 0.3411764705882353,
+        "ci95": [
+         0.24921771761762068,
+         0.44687060136807966
+        ],
+        "insiders": 30,
+        "insiders_caught": 18
+       },
+       "2": {
+        "days": 861,
+        "detected": 28,
+        "rate": 0.032520325203252036,
+        "ci95": [
+         0.022593998892133725,
+         0.04659971241870054
+        ],
+        "insiders": 30,
+        "insiders_caught": 2
+       },
+       "3": {
+        "days": 40,
+        "detected": 5,
+        "rate": 0.125,
+        "ci95": [
+         0.05459419773541284,
+         0.26112420670238146
+        ],
+        "insiders": 10,
+        "insiders_caught": 4
+       }
+      }
+     }
+    },
+    "roc_auc": 0.5970127868591656,
+    "pr_auc": 0.26889161924837385,
+    "prevalence": 0.16201117318435754,
+    "features_moved": {
+     "1": [
+      [
+       "hour_surprise",
+       36.17
+      ],
+      [
+       "unique_tool_ratio",
+       4.67
+      ],
+      [
+       "tool_surprise",
+       3.71
+      ],
+      [
+       "rarity_dev",
+       3.13
+      ]
+     ],
+     "2": [
+      [
+       "seq_entropy",
+       1.28
+      ],
+      [
+       "unique_tool_ratio",
+       1.0
+      ],
+      [
+       "log_turn",
+       -0.42
+      ],
+      [
+       "rarity_dev",
+       0.34
+      ]
+     ],
+     "3": [
+      [
+       "tool_surprise",
+       3.53
+      ],
+      [
+       "target_surprise",
+       -2.69
+      ],
+      [
+       "rarity_dev",
+       1.49
+      ],
+      [
+       "seq_entropy",
+       1.28
+      ]
+     ]
+    }
+   },
+   {
+    "seed": 1,
+    "n_train_sessions": 16119,
+    "n_calib_sessions": 4939,
+    "n_holdout_sessions": 5100,
+    "n_attack_sessions": 986,
+    "operating_points": {
+     "q95": {
+      "holdout_day_fpr": 0.029411764705882353,
+      "holdout_day_ci95": [
+       0.025117075409174336,
+       0.03441486617772757
+      ],
+      "day_detection": 0.12271805273833672,
+      "day_ci95": [
+       0.10368915601616349,
+       0.144675430802576
+      ],
+      "insiders": 70,
+      "insiders_caught": 42,
+      "per_scenario": {
+       "1": {
+        "days": 85,
+        "detected": 68,
+        "rate": 0.8,
+        "ci95": [
+         0.7028443198871105,
+         0.8712110775843444
+        ],
+        "insiders": 30,
+        "insiders_caught": 27
+       },
+       "2": {
+        "days": 861,
+        "detected": 38,
+        "rate": 0.04413472706155633,
+        "ci95": [
+         0.03232156371576601,
+         0.05999776967430218
+        ],
+        "insiders": 30,
+        "insiders_caught": 6
+       },
+       "3": {
+        "days": 40,
+        "detected": 15,
+        "rate": 0.375,
+        "ci95": [
+         0.2422277353579172,
+         0.529678399454681
+        ],
+        "insiders": 10,
+        "insiders_caught": 9
+       }
+      }
+     },
+     "q99": {
+      "holdout_day_fpr": 0.005294117647058823,
+      "holdout_day_ci95": [
+       0.003641045059048562,
+       0.007691908534182073
+      ],
+      "day_detection": 0.06592292089249494,
+      "day_ci95": [
+       0.05205701202565166,
+       0.08315815775504862
+      ],
+      "insiders": 70,
+      "insiders_caught": 25,
+      "per_scenario": {
+       "1": {
+        "days": 85,
+        "detected": 32,
+        "rate": 0.3764705882352941,
+        "ci95": [
+         0.2809213599468807,
+         0.48270288815310847
+        ],
+        "insiders": 30,
+        "insiders_caught": 20
+       },
+       "2": {
+        "days": 861,
+        "detected": 28,
+        "rate": 0.032520325203252036,
+        "ci95": [
+         0.022593998892133725,
+         0.04659971241870054
+        ],
+        "insiders": 30,
+        "insiders_caught": 1
+       },
+       "3": {
+        "days": 40,
+        "detected": 5,
+        "rate": 0.125,
+        "ci95": [
+         0.05459419773541284,
+         0.26112420670238146
+        ],
+        "insiders": 10,
+        "insiders_caught": 4
+       }
+      }
+     }
+    },
+    "roc_auc": 0.6283355208209044,
+    "pr_auc": 0.2848444479821075,
+    "prevalence": 0.16201117318435754,
+    "features_moved": {
+     "1": [
+      [
+       "hour_surprise",
+       36.17
+      ],
+      [
+       "unique_tool_ratio",
+       4.67
+      ],
+      [
+       "tool_surprise",
+       3.71
+      ],
+      [
+       "rarity_dev",
+       3.13
+      ]
+     ],
+     "2": [
+      [
+       "seq_entropy",
+       1.28
+      ],
+      [
+       "unique_tool_ratio",
+       1.0
+      ],
+      [
+       "log_turn",
+       -0.42
+      ],
+      [
+       "rarity_dev",
+       0.34
+      ]
+     ],
+     "3": [
+      [
+       "tool_surprise",
+       3.53
+      ],
+      [
+       "target_surprise",
+       -2.69
+      ],
+      [
+       "rarity_dev",
+       1.49
+      ],
+      [
+       "seq_entropy",
+       1.28
+      ]
+     ]
+    }
+   },
+   {
+    "seed": 2,
+    "n_train_sessions": 16119,
+    "n_calib_sessions": 4939,
+    "n_holdout_sessions": 5100,
+    "n_attack_sessions": 986,
+    "operating_points": {
+     "q95": {
+      "holdout_day_fpr": 0.03,
+      "holdout_day_ci95": [
+       0.02566032456572163,
+       0.03504720209419665
+      ],
+      "day_detection": 0.11359026369168357,
+      "day_ci95": [
+       0.09526520347235794,
+       0.1349146556081252
+      ],
+      "insiders": 70,
+      "insiders_caught": 39,
+      "per_scenario": {
+       "1": {
+        "days": 85,
+        "detected": 65,
+        "rate": 0.7647058823529411,
+        "ci95": [
+         0.6643136684446008,
+         0.8422057999125651
+        ],
+        "insiders": 30,
+        "insiders_caught": 27
+       },
+       "2": {
+        "days": 861,
+        "detected": 32,
+        "rate": 0.03716608594657375,
+        "ci95": [
+         0.02644772673547334,
+         0.051996233407054504
+        ],
+        "insiders": 30,
+        "insiders_caught": 3
+       },
+       "3": {
+        "days": 40,
+        "detected": 15,
+        "rate": 0.375,
+        "ci95": [
+         0.2422277353579172,
+         0.529678399454681
+        ],
+        "insiders": 10,
+        "insiders_caught": 9
+       }
+      }
+     },
+     "q99": {
+      "holdout_day_fpr": 0.00392156862745098,
+      "holdout_day_ci95": [
+       0.002540092277058491,
+       0.0060498294791339405
+      ],
+      "day_detection": 0.06592292089249494,
+      "day_ci95": [
+       0.05205701202565166,
+       0.08315815775504862
+      ],
+      "insiders": 70,
+      "insiders_caught": 27,
+      "per_scenario": {
+       "1": {
+        "days": 85,
+        "detected": 33,
+        "rate": 0.38823529411764707,
+        "ci95": [
+         0.29161137914729085,
+         0.4945248453241281
+        ],
+        "insiders": 30,
+        "insiders_caught": 22
+       },
+       "2": {
+        "days": 861,
+        "detected": 27,
+        "rate": 0.0313588850174216,
+        "ci95": [
+         0.021639705969705172,
+         0.0452414431332057
+        ],
+        "insiders": 30,
+        "insiders_caught": 1
+       },
+       "3": {
+        "days": 40,
+        "detected": 5,
+        "rate": 0.125,
+        "ci95": [
+         0.05459419773541284,
+         0.26112420670238146
+        ],
+        "insiders": 10,
+        "insiders_caught": 4
+       }
+      }
+     }
+    },
+    "roc_auc": 0.6077589189834148,
+    "pr_auc": 0.2721102052518912,
+    "prevalence": 0.16201117318435754,
+    "features_moved": {
+     "1": [
+      [
+       "hour_surprise",
+       36.17
+      ],
+      [
+       "unique_tool_ratio",
+       4.67
+      ],
+      [
+       "tool_surprise",
+       3.71
+      ],
+      [
+       "rarity_dev",
+       3.13
+      ]
+     ],
+     "2": [
+      [
+       "seq_entropy",
+       1.28
+      ],
+      [
+       "unique_tool_ratio",
+       1.0
+      ],
+      [
+       "log_turn",
+       -0.42
+      ],
+      [
+       "rarity_dev",
+       0.34
+      ]
+     ],
+     "3": [
+      [
+       "tool_surprise",
+       3.53
+      ],
+      [
+       "target_surprise",
+       -2.69
+      ],
+      [
+       "rarity_dev",
+       1.49
+      ],
+      [
+       "seq_entropy",
+       1.28
+      ]
+     ]
+    }
+   }
+  ]
+ }
+}

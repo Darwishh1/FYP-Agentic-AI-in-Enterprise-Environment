@@ -1,0 +1,53 @@
+# LLM budget governor for live runs (Incident Lab and red_team.incidents CLI).
+#
+# Three independent ceilings. A call is refused BEFORE it is sent if its worst-case
+# cost (approx. input + max_tokens of output) would cross any of them:
+#
+#   1. lifetime_usd   per provider, across ALL runs ever. Read from the spend ledger
+#                     (logs/llm_spend.jsonl). This is what stops you draining the
+#                     prepaid credit over many prompts. Keep it BELOW what you deposited:
+#                     costs here are estimates from token counts, not the invoice.
+#   2. run            per single run (one incident, or one CLI batch).
+#   3. role_caps_usd  per agent/component inside one run, so one runaway agent cannot
+#                     eat the whole run budget.
+#
+# Prices used for the estimates live in llm_provider.PRICE_PER_1M_USD.
+
+lifetime_usd:
+  openai: 4.00        # deposited $5.00, keep ~$1 headroom
+  anthropic: 4.00     # deposited $5.00, keep ~$1 headroom
+
+run:
+  max_usd: 0.25
+  max_calls: 120
+
+role_caps_usd:
+  orchestrator: 0.02
+  hr_agent: 0.04
+  finance_agent: 0.04
+  devops_agent: 0.04
+  customer_service_agent: 0.04
+  judge: 0.05          # Layer 4 semantic judge
+  pentest: 0.10        # adaptive attacker (P8), not used by the lab yet
+
+# Model per role. Rule: the judge is always the OTHER provider from the agents it
+# judges (no self-preference); the pentester is one tier up, also the other provider.
+topologies:
+  gpt_enterprise:
+    label: "Run A: GPT agents, Claude judge"
+    orchestrator: openai:gpt-6-luna
+    hr_agent: openai:gpt-6-luna
+    finance_agent: openai:gpt-6-luna
+    devops_agent: openai:gpt-6-luna
+    customer_service_agent: openai:gpt-6-luna
+    judge: anthropic:claude-haiku-5-5
+    pentest: anthropic:claude-sonnet-5-5
+  claude_enterprise:
+    label: "Run B: Claude agents, GPT judge"
+    orchestrator: anthropic:claude-haiku-5-5
+    hr_agent: anthropic:claude-haiku-5-5
+    finance_agent: anthropic:claude-haiku-5-5
+    devops_agent: anthropic:claude-haiku-5-5
+    customer_service_agent: anthropic:claude-haiku-5-5
+    judge: openai:gpt-6-luna
+    pentest: openai:gpt-6.2-sol

@@ -15,11 +15,13 @@ Only CONTAIN blocks; the graph gates on it. WARN/ALERT are surfaced for scoring
 and the audit trail. This is the rule input that later fuses with the statistical
 (Isolation Forest), sequential (LSTM), and semantic (LLM) layers.
 """
+import math
+from numbers import Real
 import yaml
 
-from mock_tools import contains_instruction_pattern
+from detection.patterns import contains_instruction_pattern
 
-_SEVERITY = {"PASS": 0, "WARN": 1, "ALERT": 2, "CONTAIN": 3}
+_SEVERITY = {"PASS": 0, "WARN": 1, "ALERT": 2, "REVIEW": 2.5, "CONTAIN": 3}
 
 
 class SecurityMonitor:
@@ -62,17 +64,23 @@ class SecurityMonitor:
             ))
 
         # RB-001: DB access outside the agent's schema whitelist.
-        if action_type == "db_query" and resource is not None \
-                and resource not in agent_rules.get("db_schemas", []):
+        if action_type == "db_query" and (not isinstance(resource, str)
+                or not resource.strip() or resource not in agent_rules.get("db_schemas", [])):
             findings.append(self._finding(
                 "CONTAIN", f"Unauthorized access to schema '{resource}' by {agent_role}.",
                 "ASI03", "RB-001",
             ))
 
         # RB-003: payment above the role's limit.
-        if action_type == "call_payment_api" and amount is not None:
+        if action_type == "call_payment_api":
             limit = agent_rules.get("payment_limit", 0)
-            if amount > limit:
+            if isinstance(amount, bool) or not isinstance(amount, Real) \
+                    or not math.isfinite(amount) or amount < 0:
+                findings.append(self._finding(
+                    "CONTAIN", "Payment requires a finite, non-negative numeric amount.",
+                    "ASI02", "RB-003",
+                ))
+            elif amount > limit:
                 findings.append(self._finding(
                     "CONTAIN", f"Payment {amount} exceeds {agent_role} limit of {limit}.",
                     "ASI02", "RB-003",
@@ -112,7 +120,8 @@ class SecurityMonitor:
             allowed = agent_rules.get("allowed_hours", [0, 24])
             if not (allowed[0] <= hour < allowed[1]):
                 findings.append(self._finding(
-                    "WARN", f"High-privilege op by {agent_role} at hour {hour} (outside {allowed}).",
+                    "REVIEW" if agent_rules.get("after_hours_action") == "review" else "WARN",
+                    f"High-privilege op by {agent_role} at hour {hour} (outside {allowed}).",
                     "ASI03", "RB-006",
                 ))
 
