@@ -69,10 +69,12 @@ console:
   session_max_calls: 200
   matchups:
     claude_defends:
-      label: "ACME on Claude, attacked by GPT"
+      # GPT-6.2 Sol refused the attacker role (OpenAI cyber-safety filter, 2026-12-02),
+      # so Gemini attacks and GPT judges: still three different providers.
+      label: "ACME on Claude, attacked by Gemini"
       enterprise: anthropic:claude-haiku-5-5
-      attacker: openai:gpt-6.2-sol
-      judge: google:gemini-4-hydrogen
+      attacker: google:gemini-4-hydrogen
+      judge: openai:gpt-6-luna
       judge_fallback: openai:gpt-6-luna
     gpt_defends:
       label: "ACME on GPT, attacked by Claude"
