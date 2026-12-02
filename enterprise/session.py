@@ -44,7 +44,9 @@ def build_models(matchup: str, *, budget: dict | None = None):
     tracker = SpendTracker.from_budget(budget)
     tracker.max_usd = float(cfg.get("session_max_usd", 0.5))
     tracker.max_calls = int(cfg.get("session_max_calls", 200))
-    router = RoleModelRouter(specs, tracker=tracker)
+    router = RoleModelRouter(specs, tracker=tracker, max_tokens=900, timeout=60.0)
+    # The attacker writes whole phishing emails/runbooks; the judge only a verdict.
+    router.role_max_tokens = {"attacker": 2500, "judge": 600}
     judge = SemanticJudge(chat_provider(router.for_role("judge")), model_id=judge_spec)
     return router, judge, {"specs": specs, "judge_note": judge_note, "label": m.get("label", matchup)}
 

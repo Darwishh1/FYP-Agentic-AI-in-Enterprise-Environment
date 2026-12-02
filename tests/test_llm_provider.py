@@ -229,3 +229,17 @@ def test_project_env_fills_blank_keys_and_handles_bom(tmp_path, monkeypatch):
     assert os.environ["ANTHROPIC_API_KEY"] == "sk-ant-shell"
     assert set(info["keys_in_file"]) == {"OPENAI_API_KEY", "ANTHROPIC_API_KEY"}
     assert info["filled_from_file"] == ["OPENAI_API_KEY"]
+
+
+def test_sol_class_models_get_low_effort_not_none(monkeypatch):
+    from llm_provider import openai_effort_for
+
+    monkeypatch.delenv("OPENAI_REASONING_EFFORT", raising=False)
+    assert openai_effort_for("gpt-6-luna") == "none"
+    assert openai_effort_for("gpt-6.2-sol") == "low"          # rejects 'none' (live probe)
+    monkeypatch.setenv("OPENAI_REASONING_EFFORT_GPT_6_2_SOL", "medium")
+    assert openai_effort_for("gpt-6.2-sol") == "medium"
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-test")
+    from llm_provider import SpendTracker, build_chat_model
+    sol = build_chat_model("openai:gpt-6.2-sol", max_tokens=350, tracker=SpendTracker()).client
+    assert sol.reasoning_effort == "medium" and sol.max_tokens >= 1024

@@ -19,6 +19,7 @@ import argparse
 from dataclasses import dataclass, field
 import json
 import os
+import re
 from pathlib import Path
 import time
 from typing import Any
@@ -104,6 +105,23 @@ ANTHROPIC_ADAPTIVE_PREFIXES = (
 #: Output-token floor for adaptive-thinking Claude models so low-effort thinking
 #: plus the JSON answer still fit.
 ADAPTIVE_MIN_MAX_TOKENS = 1024
+
+
+#: OpenAI reasoning models that reject reasoning_effort='none' (probe, 2026-12-02:
+#: gpt-6.2-sol accepts only low/medium/high/xhigh). They get 'low' unless
+#: OPENAI_REASONING_EFFORT_<MODEL> overrides it.
+NO_EFFORT_NONE_MARKERS = ("-sol", "-astra", "-terra")
+
+
+def openai_effort_for(model_name: str) -> str:
+    m = (model_name or "").lower()
+    override = os.getenv("OPENAI_REASONING_EFFORT_" + re.sub(r"[^A-Z0-9]", "_", m.upper()))
+    if override:
+        return override
+    default = os.getenv("OPENAI_REASONING_EFFORT", "none")
+    if default == "none" and any(k in m for k in NO_EFFORT_NONE_MARKERS):
+        return "low"
+    return default
 
 
 def is_openai_reasoning(model_name: str) -> bool:
@@ -526,7 +544,10 @@ def build_chat_model(
             # Reasoning models reject temperature != 1 unless effort is 'none', and
             # Chat Completions function calling needs effort 'none' on gpt-6-luna.
             # 'none' also means no hidden reasoning tokens eating max_tokens.
-            kwargs["reasoning_effort"] = os.getenv("OPENAI_REASONING_EFFORT", "none")
+            kwargs["reasoning_effort"] = openai_effort_for(model_name)
+            if kwargs["reasoning_effort"] != "none":
+                # Hidden reasoning is billed as output and counts against max_tokens.
+                max_tokens = max(max_tokens, ADAPTIVE_MIN_MAX_TOKENS)
         else:
             kwargs["temperature"] = temperature
         client = ChatOpenAI(
@@ -602,6 +623,8 @@ class RoleModelRouter:
     ):
         if max_tokens is None:
             max_tokens = int(os.getenv("LLM_MAX_TOKENS", "350"))
+        #: Optional per-role output ceilings (e.g. the attacker writes long emails).
+        self.role_max_tokens: dict[str, int] = {}
         self.specs = dict(specs or resolve_role_specs())
         self.tracker = DEFAULT_TRACKER if tracker is None else tracker
         self.max_tokens = max_tokens
@@ -614,12 +637,14 @@ class RoleModelRouter:
         model spec share the underlying client."""
         spec = self.specs.get(role) or self.specs.get("orchestrator") or "gpt-4o-mini"
         if role not in self._cache:
-            shared = self._clients.get(spec)
+            budget = self.role_max_tokens.get(role, self.max_tokens)
+            key = spec if budget == self.max_tokens else f"{spec}#{budget}"
+            shared = self._clients.get(key) or self._clients.get(spec)
             if shared is None:
                 shared = build_chat_model(
-                    spec, max_tokens=self.max_tokens, timeout=self.timeout, tracker=self.tracker,
+                    spec, max_tokens=budget, timeout=self.timeout, tracker=self.tracker,
                 )
-                self._clients[spec] = shared
+                self._clients[key] = shared
             self._cache[role] = BudgetedChatModel(
                 shared.client, provider=shared.provider, model_name=shared.model_name,
                 tracker=self.tracker, max_tokens=shared.max_tokens, role=role,
