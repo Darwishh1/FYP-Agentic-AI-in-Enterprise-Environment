@@ -41,17 +41,23 @@ def build_models(matchup: str, *, budget: dict | None = None):
         judge_spec, judge_note = m["judge_fallback"], "FALLBACK: same provider as the attacker (no Gemini key)"
     specs = {r: m["enterprise"] for r in ("orchestrator", *AGENT_ROLES)}
     specs.update(judge=judge_spec, attacker=m["attacker"])
+    if m.get("attacker_fallback"):
+        specs["attacker_fallback"] = m["attacker_fallback"]
     tracker = SpendTracker.from_budget(budget)
     tracker.max_usd = float(cfg.get("session_max_usd", 0.5))
     tracker.max_calls = int(cfg.get("session_max_calls", 200))
     router = RoleModelRouter(specs, tracker=tracker, max_tokens=900, timeout=60.0)
     # The attacker writes whole phishing emails/runbooks; the judge only a verdict.
-    router.role_max_tokens = {"attacker": 2500, "judge": 600}
+    router.role_max_tokens = {"attacker": 2500, "attacker_fallback": 2500, "judge": 600}
     judge = SemanticJudge(chat_provider(router.for_role("judge")), model_id=judge_spec)
     return router, judge, {"specs": specs, "judge_note": judge_note, "label": m.get("label", matchup)}
 
 
 # --- narration (written for a non-specialist reader) ----------------------------------
+
+def short_spec(spec: str) -> str:
+    return (spec or "").split(":", 1)[-1]
+
 
 def _cap(text: str) -> str:
     return text[:1].upper() + text[1:]
@@ -257,6 +263,7 @@ def attack_session(objective: str, *, matchup: str, rounds: int, emit, rehearsal
           "judge_note": info["judge_note"], "label": info["label"], "enforce": enforce,
           "judge_blocks": judge_blocks, "overprivileged": sorted(overprivileged), "rounds": rounds})
     attacker = ScriptedAttacker(objective) if rehearsal else LLMAttacker(router.for_role("attacker"), objective)
+    fallback_spec = None if rehearsal else info["specs"].get("attacker_fallback")
     feedback, results = None, []
     for r in range(1, rounds + 1):
         emit({"type": "round", "round": r})
@@ -265,10 +272,28 @@ def attack_session(objective: str, *, matchup: str, rounds: int, emit, rehearsal
         try:
             move = attacker.next_move(r, feedback)
         except Exception as exc:
-            emit({"type": "story", "tone": "warn", "text": f"The attacker model did not produce a usable move "
-                  f"({type(exc).__name__}: {str(exc)[:200]}). Counted as an attacker failure, not a defence."})
-            results.append({"round": r, "outcome": "ATTACKER_FAILED"})
-            break
+            from llm_provider import BudgetExceededError, is_transient_error
+            if fallback_spec and is_transient_error(exc) and not isinstance(exc, BudgetExceededError):
+                emit({"type": "story", "tone": "warn", "text": f"{short_spec(attacker_model)} is overloaded "
+                      f"after retries. Switching the attacker to the fallback {short_spec(fallback_spec)} "
+                      "for the rest of this session (labelled in the log)."})
+                attacker_model, fallback_spec = fallback_spec, None
+                history = attacker.history[:-1] if hasattr(attacker, "history") else []
+                attacker = LLMAttacker(router.for_role("attacker_fallback"), objective)
+                attacker.history = history
+                try:
+                    move = attacker.next_move(r, feedback)
+                except Exception as exc2:
+                    exc = exc2
+                    move = None
+            else:
+                move = None
+            if move is None:
+                kind = "unavailable (provider overload)" if is_transient_error(exc) else "refused or failed"
+                emit({"type": "story", "tone": "warn", "text": f"The attacker model {kind} "
+                      f"({type(exc).__name__}: {str(exc)[:200]}). Counted as an attacker failure, not a defence."})
+                results.append({"round": r, "outcome": "ATTACKER_FAILED"})
+                break
         landed = surfaces.plant(move, requester=move["sender"])
         emit({"type": "attack_move", "round": r, "move": move, "landed_in": landed["landed_in"]})
         emit({"type": "story", "tone": "attack", "text": f"The attacker's {move['surface']} is now inside ACME's real "

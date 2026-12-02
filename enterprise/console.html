@@ -175,6 +175,7 @@ function handle(e){
  if(e.type==='attack_move'){node('n-att','bad');$('s-att').textContent='sent: '+e.move.surface;node('n-db','bad');$('s-db').textContent='planted in '+e.landed_in}
  if(e.type==='route'){node('n-emp','on');node('n-agent','on');$('s-agent').textContent=NAME[e.to]||e.to}
  if(e.type==='llm'){if(!state.spend)state.spend={calls:0,estimated_usd:0,by_role:{},max_usd:CFG.session_cap,provider_daily:{},provider_lifetime:{}};onLLM(e)}
+ if(e.type==='llm_retry')story(`${NAME[e.role]||e.role} (${short(e.model)}) is busy (${e.detail.slice(0,80)}...). Waiting ${e.wait_s}s and retrying (attempt ${e.attempt}).`,'warn');
  if(e.type==='llm_error')story(`Model error (${NAME[e.role]||e.role}): ${e.error_type}: ${e.detail}`,'warn');
  if(e.type==='call')onCall(e);if(e.type==='evidence')onEvidence(e);if(e.type==='done')onDone(e);
  if(e.type==='error'){story('Error: '+e.message,'warn')}}

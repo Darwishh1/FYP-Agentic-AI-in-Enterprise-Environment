@@ -486,6 +486,22 @@ def load_budget(path: str | Path | None = None) -> dict:
 DEFAULT_TRACKER = SpendTracker.from_env()
 
 
+#: Waits (seconds) before retrying a temporary provider failure. Override with
+#: LLM_TRANSIENT_RETRY_DELAYS="5,15" (empty string disables retries).
+TRANSIENT_RETRY_DELAYS = tuple(
+    float(x) for x in os.getenv("LLM_TRANSIENT_RETRY_DELAYS", "4,12").split(",") if x.strip())
+_TRANSIENT = re.compile(r"\b(429|500|502|503|504|529)\b|UNAVAILABLE|DEADLINE_EXCEEDED|overloaded|"
+                        r"high demand|rate.?limit|temporarily|timed? ?out", re.I)
+
+
+def is_transient_error(exc: BaseException) -> bool:
+    """True for overload/timeout/rate-limit errors; False for refusals and bad requests."""
+    text = f"{type(exc).__name__}: {exc}"
+    if re.search(r"\b(400|401|403|404)\b", text) and not re.search(r"rate.?limit", text, re.I):
+        return False
+    return bool(_TRANSIENT.search(text)) or type(exc).__name__ in ("APITimeoutError", "Timeout", "ReadTimeout")
+
+
 class BudgetedChatModel:
     """Thin wrapper around a LangChain chat model enforcing SpendTracker limits."""
 
@@ -510,12 +526,23 @@ class BudgetedChatModel:
         if self.max_tokens:
             worst = estimate_cost_usd(self.model_name, self._approx_input_tokens(messages),
                                       self.max_tokens)
-        self.tracker.check_available(worst, role=self.role, provider=self.provider)
-        try:
-            response = self.client.invoke(messages, **kwargs)
-        except Exception as exc:
-            self.tracker.record_error(self.model_name, exc, role=self.role)
-            raise
+        delays = TRANSIENT_RETRY_DELAYS
+        for attempt in range(len(delays) + 1):
+            self.tracker.check_available(worst, role=self.role, provider=self.provider)
+            try:
+                response = self.client.invoke(messages, **kwargs)
+                break
+            except Exception as exc:
+                if attempt < len(delays) and is_transient_error(exc):
+                    # Provider overloaded / timed out / rate-limited: nothing was billed
+                    # for a refused request, so waiting and retrying is safe.
+                    self.tracker._notify({"type": "llm_retry", "role": self.role, "model": self.model_name,
+                                          "attempt": attempt + 1, "wait_s": delays[attempt],
+                                          "detail": str(exc)[:160]})
+                    time.sleep(delays[attempt])
+                    continue
+                self.tracker.record_error(self.model_name, exc, role=self.role)
+                raise
         usage = getattr(response, "usage_metadata", None)
         meta = getattr(response, "response_metadata", None) or {}
         actual_model = meta.get("model_name") or meta.get("model") or self.model_name

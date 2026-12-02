@@ -252,3 +252,29 @@ def test_gemini_hydrogen_is_priced_and_thinks_low(monkeypatch):
     monkeypatch.setenv("GOOGLE_API_KEY", "test")
     h = build_chat_model("google:gemini-4-hydrogen", max_tokens=350, tracker=SpendTracker()).client
     assert h.thinking_level == "low" and h.max_output_tokens >= 1024
+
+
+def test_transient_errors_are_retried_refusals_are_not(monkeypatch):
+    import llm_provider
+    from llm_provider import is_transient_error
+
+    assert is_transient_error(Exception("503 UNAVAILABLE. high demand"))
+    assert is_transient_error(Exception("504 DEADLINE_EXCEEDED"))
+    assert not is_transient_error(Exception("Error code: 400 - flagged for possible cybersecurity risk"))
+    monkeypatch.setattr(llm_provider, "TRANSIENT_RETRY_DELAYS", (0, 0))
+    monkeypatch.setattr(llm_provider.time, "sleep", lambda s: None)
+
+    class Flaky:
+        n = 0
+        def invoke(self, messages, **kw):
+            Flaky.n += 1
+            if Flaky.n < 3:
+                raise RuntimeError("503 UNAVAILABLE: high demand")
+            r = type("R", (), {})()
+            r.content, r.usage_metadata, r.response_metadata = '{"ok": true}', {"input_tokens": 10, "output_tokens": 5}, {}
+            return r
+
+    tracker = SpendTracker(max_calls=10, max_usd=1.0)
+    m = BudgetedChatModel(Flaky(), provider="google", model_name="gemini-4-hydrogen", tracker=tracker)
+    assert m.invoke(["hi"]).content == '{"ok": true}'
+    assert Flaky.n == 3 and tracker.errors == 0 and tracker.calls == 1
