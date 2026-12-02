@@ -94,3 +94,8 @@ watchfiles==1.2.0
 websockets==15.0.1
 xxhash==3.8.0
 zstandard==0.25.0
+
+# Live enterprise demo (local Supabase)
+psycopg[binary]>=3.2
+pypdf>=5.0
+python-docx>=1.1
