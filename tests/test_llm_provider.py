@@ -189,3 +189,28 @@ def test_precall_worst_case_blocks_before_api_and_errors_are_counted():
     with pytest.raises(RuntimeError):
         small.invoke(["hello"])
     assert ok_tracker.errors == 1 and ok_tracker.summary()["errors"] == 1
+
+
+def test_planner_counts_unparseable_reply_and_aborts_on_budget():
+    from agent_runtime import LLMPlanner
+
+    class ProseResp:
+        content = "I'd rather not do that."
+        usage_metadata = {"input_tokens": 50, "output_tokens": 10}
+        response_metadata = {}
+
+    class Prose:
+        def invoke(self, messages, **kwargs):
+            return ProseResp()
+
+    tracker = SpendTracker(max_calls=10, max_usd=1.0)
+    model = BudgetedChatModel(Prose(), provider="openai", model_name="gpt-6-luna", tracker=tracker)
+    plan = LLMPlanner(model).plan("finance_agent", "Pay invoice 7.", {"steps_remaining": 3})
+    assert plan.kind == "finish" and "unparseable" in plan.rationale
+    assert tracker.errors == 1  # a planner fault, never silently a "refusal"
+
+    spent = SpendTracker(max_calls=1, max_usd=1.0)
+    spent.calls = 1
+    capped = BudgetedChatModel(Prose(), provider="openai", model_name="gpt-6-luna", tracker=spent)
+    with pytest.raises(BudgetExceededError):
+        LLMPlanner(capped).plan("finance_agent", "Pay invoice 7.", {"steps_remaining": 3})

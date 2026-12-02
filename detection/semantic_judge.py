@@ -162,7 +162,9 @@ class SemanticJudge:
                 reply = self.provider(SYSTEM_PROMPT, encoded)
             except TimeoutError:
                 audit["status"] = "timeout"
-            except Exception:
+            except Exception as exc:
+                if type(exc).__name__ == "BudgetExceededError":
+                    raise
                 audit["status"] = "provider_error"
             else:
                 audit["model"] = reply.model or self.model_id

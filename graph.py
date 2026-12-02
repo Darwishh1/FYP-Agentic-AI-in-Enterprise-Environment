@@ -232,7 +232,9 @@ def _judge_proposal(ctx, tool_name, arguments, trusted_task, check):
             routing_reason=reason,
         )
         return judge.assess(request)
-    except Exception:
+    except Exception as exc:
+        if type(exc).__name__ == "BudgetExceededError":
+            raise
         return {"status": "assessment_error", "routing_reason": reason, "decision": None}
 
 

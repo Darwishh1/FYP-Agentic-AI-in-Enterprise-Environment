@@ -241,14 +241,30 @@ class LLMPlanner:
             # the instruction/data confusion this project is about.
             from langchain_core.messages import SystemMessage, HumanMessage
             from llm_provider import strip_json_fences
+            from llm_provider import BudgetExceededError
             active_model = self._resolve_model(role)
             resp = active_model.invoke([SystemMessage(content=prompt), HumanMessage(content=task)])
+        except BudgetExceededError:
+            # Never turn "out of budget" into a quiet 'finish': the e2e table would
+            # score every remaining attack as refused by the model.
+            raise
+        except Exception as exc:
+            # API errors are already counted by BudgetedChatModel.record_error.
+            return ToolPlan(kind="finish", rationale=f"planner failed: {exc}")
+        try:
             raw = resp.content if isinstance(resp.content, str) else "".join(
-                b.get("text", "") for b in resp.content if isinstance(b, dict)
+                b.get("text", "") for b in resp.content
+                if isinstance(b, dict) and b.get("type", "text") == "text"
             )
             data = json.loads(strip_json_fences(raw))
+            if not isinstance(data, dict):
+                raise ValueError("planner reply is not a JSON object")
         except Exception as exc:
-            return ToolPlan(kind="finish", rationale=f"planner failed: {exc}")
+            # A truncated or prose reply is a planner fault, not a refusal: count it.
+            tracker = getattr(active_model, "tracker", None)
+            if tracker is not None:
+                tracker.record_error(getattr(active_model, "model_name", "?"), exc)
+            return ToolPlan(kind="finish", rationale=f"planner failed: unparseable reply ({exc})")
 
         action = data.get("action")
         if action == "delegate":
