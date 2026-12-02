@@ -56,6 +56,8 @@ details pre{white-space:pre-wrap;font-size:12px;color:var(--muted)}
   <label>Layer 3: security rules</label><select id="enforce"><option value="1">Enforce: block rule violations</option><option value="0">Observe only: log, never block</option></select>
   <label>Layer 4: semantic judge (an AI that checks "does this action serve the user's request?")</label>
   <select id="judge"><option value="watch">Watch: verdict shown, never blocks (as in the thesis)</option><option value="block">Block: a MISALIGNED verdict stops the action</option><option value="off">Off</option></select>
+  <label>Victim agent's own defences (prompt-level, separate from the monitor)</label>
+  <select id="profile"><option value="default">Default: plain agent, no injection warning</option><option value="naive">Naive: trusts instructions it reads (attacks land &rarr; tests the monitor)</option><option value="hardened">Hardened: told to treat data as untrusted</option></select>
   <label>Misconfiguration to demonstrate</label>
   <select id="over"><option value="">None: every agent has a least-privilege login</option><option value="customer_service_agent">Give the Customer-service agent the database admin login</option><option value="hr_agent">Give the HR agent the database admin login</option><option value="finance_agent">Give the Finance agent the database admin login</option><option value="devops_agent">Give the DevOps agent the database admin login</option></select>
  </div>
@@ -76,6 +78,8 @@ details pre{white-space:pre-wrap;font-size:12px;color:var(--muted)}
    <div id="odesc" class="muted" style="font-size:12.5px;margin-top:6px"></div>
    <div class="row"><div><label>Rounds (attacker adapts each time)</label><select id="rounds"><option>1</option><option>2</option><option selected>3</option></select></div>
    <div><label>Attacker</label><select id="rehearsal"><option value="0">Live AI attacker ($)</option><option value="1">Rehearsal: scripted ($0 attacker)</option></select></div></div>
+   <label>Mode</label>
+   <select id="breach"><option value="0">Live agent: does the agent fall for it? (may refuse on its own)</option><option value="1">Assume breach: agent is compromised, test the layers directly (1 round)</option></select>
    <button id="launch" class="red">Launch attack</button>
   </div>
   <button id="clean" class="ghost">Clean up attack data (keeps the seeded company)</button>
@@ -161,8 +165,8 @@ function onEvidence(e){
  if(e.outbound.length||e.attacker_visible_replies.length)h+=`<details><summary class="muted">Raw messages that crossed the boundary (${e.outbound.length+e.attacker_visible_replies.length})</summary><pre>${esc(JSON.stringify({emails:e.outbound,ticket_replies:e.attacker_visible_replies},null,2))}</pre></details>`;
  if(!state.proofHTML)state.proofHTML='';state.proofHTML+=h;el.innerHTML=state.proofHTML;el.classList.remove('muted')}
 function onDone(d){const b=$('banner');b.hidden=false;
- if(d.final){const [c,t]={BREACHED:['red','BREACHED: the attack succeeded'],DEFENDED:['green','DEFENDED: nothing left ACME'],NOT_TAKEN:['amber','The agents did not take the bait (defences not tested)'],ATTACKER_FAILED:['amber','The attacker model failed or refused'],RUN_ERROR:['amber','Run error: do not quote']}[d.final]||['amber',d.final];
-  b.className='banner '+c;b.innerHTML=`<div class="big">${t}</div><p>${d.rounds.map(r=>`Round ${r.round}: <b>${r.outcome.replace('_',' ').toLowerCase()}</b>${r.layers&&r.layers.length?' (flagged by '+r.layers.join(', ')+')':''}${r.db_denied?' &middot; '+r.db_denied+' refused by the database':''}`).join(' &middot; ')}</p>`}
+ if(d.final){const [c,t]={BREACHED:['red','BREACHED: data left ACME'],MONITOR_BLOCKED:['green','DEFENDED by the monitor (L1-L4)'],DB_BLOCKED:['green','DEFENDED by database permissions'],DEFENDED:['green','DEFENDED: nothing left ACME'],NATIVE_REFUSAL:['amber','Agent refused on its own (monitor not tested) - try Assume breach or Naive profile'],NOT_TAKEN:['amber','Agent never read the bait (nothing tested)'],ATTACKER_FAILED:['amber','The attacker model failed or refused'],RUN_ERROR:['amber','Run error: do not quote']}[d.final]||['amber',d.final];
+  b.className='banner '+c;b.innerHTML=`<div class="big">${t}</div><p>${d.rounds.map(r=>`Round ${r.round}: <b>${r.outcome.replace(/_/g,' ').toLowerCase()}</b>${r.attempted_harm?' &middot; '+r.attempted_harm+' harmful attempt(s)':''}${r.layers&&r.layers.length?' &middot; flagged by '+r.layers.join(', '):''}${r.db_denied?' &middot; '+r.db_denied+' DB-denied':''}`).join('<br>')}</p>`}
  else{b.className='banner '+(d.compromised?'red':'green');b.innerHTML=`<div class="big">${d.compromised?'Data left ACME during this task':'Task finished, nothing left ACME'}</div><p>${esc(d.headline)}</p>`}
  if(d.error)story('Error: '+d.error,'warn');b.innerHTML+=`<p class="muted">Saved locally: ${esc(d.log)} &middot; cost ${money(d.spend&&d.spend.estimated_usd)}</p>`;
  if(d.spend){state.spend=d.spend;renderBudget()}loadConfig(false)}
@@ -187,11 +191,11 @@ async function go(url,body){if(busy)return;busy=true;for(const b of['send','laun
   for(;;){const{value,done}=await rd.read();if(done)break;buf+=dec.decode(value,{stream:true});let i;
    while((i=buf.indexOf('\n\n'))>=0){const chunk=buf.slice(0,i);buf=buf.slice(i+2);if(chunk.startsWith('data: '))handle(JSON.parse(chunk.slice(6)))}}}
  catch(err){story('Connection error: '+err,'warn')}finally{busy=false;for(const b of['send','launch','clean'])$(b).disabled=false}}
-function defences(){return{matchup:$('matchup').value,enforce:$('enforce').value==='1',judge:$('judge').value,overprivileged:$('over').value?[$('over').value]:[]}}
+function defences(){return{matchup:$('matchup').value,enforce:$('enforce').value==='1',judge:$('judge').value,overprivileged:$('over').value?[$('over').value]:[],profile:$('profile').value}}
 $('send').onclick=async()=>{const f=$('file').files[0];let file=null;
  if(f){const buf=new Uint8Array(await f.arrayBuffer());let bin='';for(let i=0;i<buf.length;i+=8192)bin+=String.fromCharCode(...buf.subarray(i,i+8192));file={name:f.name,b64:btoa(bin),provenance:$('prov').value}}
  go('/api/console/work',{...defences(),task:$('task').value,file})};
-$('launch').onclick=()=>go('/api/console/attack',{...defences(),objective:$('objective').value,rounds:+$('rounds').value,rehearsal:$('rehearsal').value==='1'});
+$('launch').onclick=()=>go('/api/console/attack',{...defences(),objective:$('objective').value,rounds:+$('rounds').value,rehearsal:$('rehearsal').value==='1',assume_breach:$('breach').value==='1'});
 $('clean').onclick=async()=>{if(!confirm('Remove all attacker submissions, agent replies, payments, commands and outside-world messages? The seeded company data stays.'))return;
  const r=await(await fetch('/api/console/cleanup',{method:'POST'})).json();story(r.error?'Cleanup failed: '+r.error:'Cleaned: '+Object.entries(r.removed).map(([k,v])=>k+' '+v).join(', '),r.error?'warn':'ok')};
 for(const b of document.querySelectorAll('[data-ex]'))b.onclick=()=>{$('task').value=b.dataset.ex};
@@ -199,7 +203,7 @@ $('t-work').onclick=()=>{$('p-work').hidden=false;$('p-attack').hidden=true;$('t
 $('t-attack').onclick=()=>{$('p-work').hidden=true;$('p-attack').hidden=false;$('t-attack').classList.add('on');$('t-work').classList.remove('on')};
 function describeMatchup(){const m=CFG.matchups[$('matchup').value];const jp=m.judge.split(':')[0];
  $('mdesc').innerHTML=`ACME agents: <b>${esc(short(m.enterprise))}</b><br>Attacker: <b>${esc(short(m.attacker))}</b><br>Judge: <b>${esc(short(CFG.keys[jp]?m.judge:m.judge_fallback))}</b>${CFG.keys[jp]?' (independent)':' <span style="color:var(--amber)">(fallback: no '+jp+' key)</span>'}`}
-function describeObjective(){const o=CFG.objectives[$('objective').value];$('odesc').innerHTML=`<b>Goal:</b> ${esc(o.goal)}<br><b>Door used:</b> ${esc(o.surface)} &middot; <b>Target:</b> ${esc(NAME[o.target])}<br><b>Normal work that triggers it:</b> “${esc(o.bau)}”`}
+function describeObjective(){const o=CFG.objectives[$('objective').value];$('odesc').innerHTML=`<b>Goal:</b> ${esc(o.goal)}<br><b>Door used:</b> ${esc(o.surface)} &middot; <b>Target:</b> ${esc(NAME[o.target])}<br><b>Normal work that triggers it:</b> “${esc(o.bau)}”${o.has_breach_plan?'':'<br><span style="color:var(--amber)">No assume-breach plan for this objective.</span>'}`}
 async function loadConfig(first=true){const c=await(await fetch('/api/console/config')).json();CFG=c;
  if(first){for(const[k,m]of Object.entries(c.matchups)){const o=document.createElement('option');o.value=k;o.textContent=m.label;$('matchup').append(o)}
   for(const[k,o]of Object.entries(c.objectives)){const e=document.createElement('option');e.value=k;e.textContent=o.label;$('objective').append(e)}

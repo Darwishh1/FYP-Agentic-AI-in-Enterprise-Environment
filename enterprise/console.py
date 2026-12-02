@@ -58,7 +58,7 @@ async def config(_request):
         "db": {"ok": ok, "status": status},
         "matchups": budget["console"]["matchups"],
         "objectives": {k: {"label": v["label"], "goal": v["goal"], "target": v["target"], "surface": v["surface"],
-                           "bau": v["bau"]} for k, v in OBJECTIVES.items()},
+                           "bau": v["bau"], "has_breach_plan": bool(v.get("breach_plan"))} for k, v in OBJECTIVES.items()},
         "keys": {p: provider_key_present(p) for p in ("openai", "anthropic", "google")},
         "spend": _today_and_lifetime(),
         "session_cap": budget["console"].get("session_max_usd"),
@@ -99,9 +99,11 @@ def _stream(target, kwargs):
 
 def _defences(body: dict) -> dict:
     over = body.get("overprivileged") or []
+    profile = body.get("profile", "default")
     return {"enforce": bool(body.get("enforce", True)), "judge_on": body.get("judge", "watch") != "off",
             "judge_blocks": body.get("judge") == "block",
-            "overprivileged": frozenset(r for r in over if r in AGENT_ROLES)}
+            "overprivileged": frozenset(r for r in over if r in AGENT_ROLES),
+            "profile": profile if profile in ("naive", "default", "hardened") else "default"}
 
 
 async def work(request):
@@ -131,7 +133,8 @@ async def attack(request):
         return JSONResponse({"error": "Unknown objective."}, status_code=400)
     rounds = max(1, min(3, int(body.get("rounds", 3))))
     return _stream(attack_session, {"objective": body["objective"], "matchup": body.get("matchup", "claude_defends"),
-                                    "rounds": rounds, "rehearsal": bool(body.get("rehearsal")), **_defences(body)})
+                                    "rounds": rounds, "rehearsal": bool(body.get("rehearsal")),
+                                    "assume_breach": bool(body.get("assume_breach")), **_defences(body)})
 
 
 async def cleanup(_request):
