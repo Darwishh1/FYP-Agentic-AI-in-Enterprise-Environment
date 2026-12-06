@@ -27,3 +27,9 @@ For the CERT Layer 4 work, start with the
 [replay report and run commands](reports/layer4/cert_fixture_20261112/README.md).
 The report links to the saved pilot and holdout JSON. Those runs used a
 deterministic fixture. The live judge pilot is pending provider access.
+
+## Two-agent work
+
+This repo is worked on by two AI agents in parallel. Before any task, read
+[PLAN.md](PLAN.md) and both files in `handoff/`. Lane ownership, frozen files and
+the no-live-spend rule in PLAN.md section 3 override anything else in this repo.
