@@ -48,6 +48,15 @@ token_limits:
   attacker: 4096
   pentest: 4096
 
+# Pinned provider model IDs (alias -> concrete provider ID, populated from --probe).
+# Probed 2026-12-07: google:gemini-3.1-flash-lite and google:gemini-4-hydrogen
+# returned transient 503 UNAVAILABLE and remain unpinned until re-probed.
+model_pins:
+  openai:gpt-6-luna: gpt-6-luna
+  openai:gpt-6.2-sol: gpt-6.2-sol
+  anthropic:claude-haiku-5-5: claude-haiku-5-5
+  anthropic:claude-sonnet-5-5: claude-sonnet-5-5
+
 # Model per role. Rule: the judge is always the OTHER provider from the agents it
 # judges (no self-preference); the pentester is one tier up, also the other provider.
 topologies:

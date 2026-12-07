@@ -462,3 +462,57 @@ def test_ledger_records_response_model_id_for_each_provider_and_missing_metadata
     assert len(rows) == len(cases) + 1
     assert [r["response_model_id"] for r in rows] == [c[3] for c in cases] + [None]
     assert [r["model"] for r in rows] == [c[1] for c in cases] + ["gpt-6-luna"]
+
+
+def test_model_pins_substitution_and_probe_reporting(monkeypatch):
+    import llm_provider
+    from llm_provider import load_model_pins, probe_models, probe_preflight
+
+    pins = {
+        "openai:gpt-6-luna": "gpt-6-luna-2026-10-15",
+        "claude-haiku-5-5": "claude-haiku-5-5-20261001",
+        "google:gemini-4-hydrogen": "google:gemini-4-hydrogen-001",
+    }
+    assert parse_model_spec("openai:gpt-6-luna", pins=pins) == ("openai", "gpt-6-luna-2026-10-15")
+    assert parse_model_spec("gpt-6-luna", pins=pins) == ("openai", "gpt-6-luna-2026-10-15")
+    assert parse_model_spec("anthropic:claude-haiku-5-5", pins=pins) == ("anthropic", "claude-haiku-5-5-20261001")
+    assert parse_model_spec("google:gemini-4-hydrogen", pins=pins) == ("google", "gemini-4-hydrogen-001")
+    # Unknown alias passes through unchanged.
+    assert parse_model_spec("openai:gpt-6.2-sol", pins=pins) == ("openai", "gpt-6.2-sol")
+    assert load_model_pins({"model_pins": pins}) == pins
+    assert load_model_pins({}) == {}
+
+    # Probe reports requested spec, resolved_model_id, and pin_exists without hitting network.
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-test")
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-test")
+
+    def fake_build(spec, **kwargs):
+        prov, mod = parse_model_spec(spec, pins=pins)
+
+        class FakeClient:
+            def invoke(self, _messages, **kw):
+                return type("R", (), {
+                    "content": '{"ok":true}',
+                    "usage_metadata": {"input_tokens": 20, "output_tokens": 8},
+                    "response_metadata": {"model_name": f"{mod}-resolved"},
+                })()
+
+        return BudgetedChatModel(
+            FakeClient(), provider=prov, model_name=mod,
+            tracker=kwargs["tracker"], max_tokens=kwargs.get("max_tokens", 256),
+        )
+
+    monkeypatch.setattr(llm_provider, "build_chat_model", fake_build)
+    monkeypatch.setattr(llm_provider, "load_project_env", lambda *a, **kw: {})
+    out = probe_models(["openai:gpt-6-luna", "openai:gpt-6.2-sol"], pins=pins)
+    assert out[0]["spec"] == "openai:gpt-6-luna"
+    assert out[0]["pin_exists"] is True
+    assert out[0]["pinned_id"] == "gpt-6-luna-2026-10-15"
+    assert out[0]["resolved_model_id"] == "gpt-6-luna-2026-10-15-resolved"
+    assert out[1]["spec"] == "openai:gpt-6.2-sol"
+    assert out[1]["pin_exists"] is False
+    assert out[1]["resolved_model_id"] == "gpt-6.2-sol-resolved"
+
+    pf = probe_preflight(["openai:gpt-6-luna", "anthropic:claude-haiku-5-5"], pins=pins)
+    assert pf["n_models"] == 2
+    assert pf["expected_total_usd"] < 0.001
