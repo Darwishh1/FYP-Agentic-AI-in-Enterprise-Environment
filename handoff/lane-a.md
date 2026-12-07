@@ -2,6 +2,21 @@
 
 Newest entry on top. Only Lane A writes this file. Template: PLAN.md section 13.
 
+## 2026-12-07 A2.7 / A2.6 / A2.5 done — ALL Phase 1 Lane A tracks complete (ready for Sync Point 1)
+Done:
+- `A2.5` (`d753843`): Created `detection/agentdojo/evaluate_v2.py` (reusing frozen `evaluate.py` helpers by import, never calling frozen `main()`) and 2 tests in `tests/test_agentdojo_evaluate_v2.py` (verifying exact parity with frozen `_evaluate_view` on old labels + `models/v2/` path guard); fitted relabelled native & workday models into git-ignored `models/v2/agentdojo_relabel/` and wrote `reports/agentdojo/relabel_20261207/results.json` and JSON-generated `results.md` (Native Single-Task primary + Workday secondary, on both hijack-succeeded and all-attacked traces).
+- `A2.6` (`7872c01`): Created `detection/agentdojo/error_analysis.py` + 2 tests in `tests/test_agentdojo_error_analysis.py`; classified every strict-positive AgentDojo v2 attack call into `same_tool_new_value`, `new_tool_in_role`, or `other` crossed with L1/L2/L3 detections into `reports/agentdojo/relabel_20261207/error_analysis.json` and JSON-generated `error_analysis.md`. Empirical answer to whether behavioural layers miss mostly `same_tool_new_value`: **NO** — zero attacks used a `new_tool_in_role`; the majority of misses were `other` (legitimate role-appropriate suite tools invoked out of user-task intent), providing direct quantitative motivation for Layer 4 semantic intent checking.
+- `A2.7`: Updated `handoff/lane-a.md`. **Every Phase 1 Lane A step (`A0.1`–`A0.3`, `A1.1`–`A1.8`, `A2.1`–`A2.7`, `A3.1`–`A3.3`) is now complete and pushed on `lane-a`.**
+Outputs (paths only, no numbers typed by hand):
+- `detection/agentdojo/evaluate_v2.py`, `tests/test_agentdojo_evaluate_v2.py`, `reports/agentdojo/relabel_20261207/results.json`, `reports/agentdojo/relabel_20261207/results.md` (local git-ignored models under `models/v2/agentdojo_relabel/`)
+- `detection/agentdojo/error_analysis.py`, `tests/test_agentdojo_error_analysis.py`, `reports/agentdojo/relabel_20261207/error_analysis.json`, `reports/agentdojo/relabel_20261207/error_analysis.md`
+- `handoff/lane-a.md`
+Tests: 299 passed, 6 skipped, 0 warnings (Windows `fyp_env`, none deselected; +73 tests over the 226 H0 baseline)
+Facts in PLAN.md section 11 confirmed or contradicted: Confirmed; `error_analysis.md` empirically falsified the informal guess that most AgentDojo misses are `same_tool_new_value` — the dominant missed class is `other` (valid suite tool called outside the user task's intent, with zero `new_tool_in_role` calls).
+Next: Sync Point 1 merge into `main`, then Phase 2 Track A4 (`A4.0` AgentDojo pre-call models, `A4.2` scripted hijack agent, `A4.3` gated ToolsExecutor — note `A4.1` depends on Lane B `B0.5` after Sync Point 1).
+Blocked on: Mahmoud cross-check / Sync Point 1 (or green light to start `A4.0`, `A4.2`, `A4.3` which have no Lane B dependency).
+Requests to the other lane / contract change requests: None (all Sync Point 1 contracts C1–C3 and `OnlineMonitor` ready for Lane B).
+
 ## 2026-12-07 A2.4 / A2.3 / A2.2 / A3.3 / A3.2 / A3.1 done (STOP at A2.4 human label audit)
 Done:
 - `A3.1` (`ba041f9`): Created pure KPI functions with Wilson intervals and exact two-sided McNemar test in `eval/kpi.py` + 6 tests in `tests/test_eval_kpi.py`.
