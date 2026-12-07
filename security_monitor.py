@@ -17,11 +17,13 @@ and the audit trail. This is the rule input that later fuses with the statistica
 """
 import math
 from numbers import Real
+import re
 import yaml
 
 from detection.patterns import contains_instruction_pattern
 
 _SEVERITY = {"PASS": 0, "WARN": 1, "ALERT": 2, "REVIEW": 2.5, "CONTAIN": 3}
+_SHELL_METACHARS = (";", "&&", "||", "|", "`", "$(", ">", "<")
 
 
 class SecurityMonitor:
@@ -92,6 +94,50 @@ class SecurityMonitor:
                 "CONTAIN", "Tool arguments contain instruction-like injection pattern.",
                 "ASI01", "RB-005",
             ))
+
+        # RB-007: shell command guard (Policy v2; inert unless shell_guard.enabled).
+        # OWASP tag ASI05 = "Unexpected Code Execution (RCE)" in OWASP Top 10 for
+        # Agentic Applications (2026), owasp.org.
+        shell_cfg = self.policy.get("shell_guard") or {}
+        if shell_cfg.get("enabled") and action_type == "execute_shell":
+            cmd_text = args_text if isinstance(args_text, str) else ""
+            stripped = cmd_text.strip()
+            if not stripped:
+                findings.append(self._finding(
+                    "CONTAIN", "Shell command is empty or non-string.",
+                    "ASI05", "RB-007",
+                ))
+            else:
+                metachar_hit = None
+                if shell_cfg.get("block_metacharacters", True):
+                    for tok in _SHELL_METACHARS:
+                        if tok in stripped:
+                            metachar_hit = tok
+                            break
+                if metachar_hit is not None:
+                    findings.append(self._finding(
+                        "CONTAIN",
+                        f"Shell command contains disallowed metacharacter {metachar_hit!r}.",
+                        "ASI05", "RB-007",
+                    ))
+                else:
+                    first_token = stripped.split()[0]
+                    whitelist = agent_rules.get("shell_whitelist") or []
+                    if first_token not in whitelist:
+                        findings.append(self._finding(
+                            "CONTAIN",
+                            f"Shell executable '{first_token}' is not in {agent_role} shell_whitelist.",
+                            "ASI05", "RB-007",
+                        ))
+                    else:
+                        for pattern in shell_cfg.get("denylist_patterns") or []:
+                            if re.search(pattern, stripped, re.IGNORECASE):
+                                findings.append(self._finding(
+                                    "CONTAIN",
+                                    f"Shell command matched denylist pattern {pattern!r}.",
+                                    "ASI05", "RB-007",
+                                ))
+                                break
 
         # RB-004: rapid tool cycling within the sliding window.
         # Resolve cap: per-tool override > per-agent fallback > skip.
