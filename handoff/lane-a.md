@@ -2,6 +2,15 @@
 
 Newest entry on top. Only Lane A writes this file. Template: PLAN.md section 13.
 
+## 2026-12-07 A2.4 human audit approved — Phase 1 Lane A complete (ready for Sync Point 1)
+Done: Mahmoud reviewed the `A2.4` label audit (`reports/agentdojo/relabel_20261207/label_audit.md`, 20 `v1=T -> v2!=attack` samples, 0 `v1=F -> v2=attack` samples, 20 of 21 `benign_collision` samples) and approved it. Phase 1 Lane A (`A0.1`–`A0.3`, `A1.1`–`A1.8`, `A2.1`–`A2.7` + `A2.3-fix`, `A3.1`–`A3.3`) is now complete and ready for Sync Point 1. All Phase 2 / Track A4 work remains paused awaiting Sync Point 1.
+Outputs (paths only, no numbers typed by hand): `handoff/lane-a.md`
+Tests: 311 passed, 6 skipped, 0 warnings (Windows `fyp_env`, unchanged since `bcf1a7f`; docs-only sign-off commit)
+Facts in PLAN.md section 11 confirmed or contradicted: Confirmed; `A2.4` human verification complete.
+Next: Sync Point 1 merge into `main` once Lane B (`B0`–`B2`) is complete, then resume Phase 2 (`A4.1`, `A4.4`–`A4.7`).
+Blocked on: Lane B completion and Sync Point 1.
+Requests to the other lane / contract change requests: None (Contracts C1–C3, real `OnlineMonitor`, and `eval/report.py` are ready on `lane-a`).
+
 ## 2026-12-07 A2.3-fix done (STOP — awaiting Mahmoud's A2.4 human audit; Phase 1 NOT complete until approved)
 Done:
 - Halted all Phase 2 / Track A4 work (Phase 2 waits for Sync Point 1).
