@@ -18,3 +18,7 @@ graphify-out/
 
 # Local demo records (Enterprise Console)
 runs/
+
+# Raw AgentDojo clone (SOURCE.md stays committed)
+data/agentdojo_raw/*
+!data/agentdojo_raw/SOURCE.md
