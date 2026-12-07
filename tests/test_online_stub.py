@@ -77,8 +77,7 @@ def test_online_monitor_signatures_match_contract_c2():
 def test_online_monitor_c2_smoke_and_missing_profile_returns_none():
     mon = OnlineMonitor.load()
     assert isinstance(mon, OnlineMonitor)
-    # AgentDojo v2 pre-call artefacts are built in Phase 3, so load returns None safely
-    assert OnlineMonitor.load("models/v2", profile="agentdojo") is None
+    assert OnlineMonitor.load("models/v2", profile="nonexistent_profile") is None
 
     proposed = _dummy_record(result_status="PROPOSED")
     pre = mon.score_pre("sess-c2-001", proposed)

@@ -48,15 +48,15 @@ _PROFILE_FILES: dict[str, dict[str, str]] = {
         "l1_pre": "layer1_pre_iforest.joblib",
         "l2_pre": "layer2_pre_lstm_ae.joblib",
         "fusion_calib": "fusion_calib_simulator.joblib",
-        "l1_post": "layer1_iforest.joblib",
-        "l2_post": "layer2_lstm_ae.joblib",
+        "l1_post": "../layer1_iforest.joblib",
+        "l2_post": "../layer2_lstm_ae.joblib",
     },
     "agentdojo": {
-        "l1_pre": "layer1_pre_agentdojo_iforest.joblib",
-        "l2_pre": "layer2_pre_agentdojo_lstm_ae.joblib",
-        "fusion_calib": "fusion_calib_agentdojo.joblib",
-        "l1_post": "layer1_agentdojo_iforest.joblib",
-        "l2_post": "layer2_agentdojo_lstm_ae.joblib",
+        "l1_pre": "agentdojo/layer1_pre_iforest.joblib",
+        "l2_pre": "agentdojo/layer2_pre_lstm_ae.joblib",
+        "fusion_calib": "agentdojo/fusion_calib_agentdojo.joblib",
+        "l1_post": "agentdojo/layer1_post_iforest.joblib",
+        "l2_post": "agentdojo/layer2_post_lstm_ae.joblib",
     },
 }
 
@@ -108,13 +108,12 @@ class OnlineMonitor:
             return None
 
         v2_dir = Path(model_dir)
-        post_dir = v2_dir.parent
 
         l1_pre_path = v2_dir / spec["l1_pre"]
         l2_pre_path = v2_dir / spec["l2_pre"]
         calib_path = v2_dir / spec["fusion_calib"]
-        l1_post_path = post_dir / spec["l1_post"]
-        l2_post_path = post_dir / spec["l2_post"]
+        l1_post_path = v2_dir / spec["l1_post"]
+        l2_post_path = v2_dir / spec["l2_post"]
 
         for p in (l1_pre_path, l2_pre_path, calib_path, l1_post_path, l2_post_path):
             if not p.is_file():
