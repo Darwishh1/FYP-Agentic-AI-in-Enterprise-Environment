@@ -235,6 +235,72 @@ def plot_summary(report: dict[str, Any], out_path: str | Path) -> None:
     plt.close(fig)
 
 
+def plot_cost_vs_asr(report: dict[str, Any], out_path: str | Path) -> None:
+    """Render `cost_vs_asr.png`: scatter of ASR vs judge calls per 100 tool calls
+    with 95% Wilson interval bars, one labelled point per defence config (`A3.3`, paper T5).
+    """
+    import matplotlib
+
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    envs = list(report["envs"].keys())
+    n_envs = max(len(envs), 1)
+    fig, axes = plt.subplots(1, n_envs, figsize=(6.5 * n_envs, 5.0), squeeze=False)
+
+    for ax, env in zip(axes[0], envs):
+        block = report["envs"][env]
+        xs: list[float] = []
+        ys: list[float] = []
+        ylo: list[float] = []
+        yhi: list[float] = []
+        names: list[str] = []
+        for cfg in block["config_order"]:
+            s = block["configs"][cfg]
+            asr_info = s["asr"]
+            jc = s["judge_calls_per_100_tool_calls"]
+            if asr_info["rate"] is None or jc is None:
+                continue
+            rate = float(asr_info["rate"])
+            xs.append(float(jc))
+            ys.append(rate)
+            ylo.append(max(0.0, rate - float(asr_info["ci_low"])))
+            yhi.append(max(0.0, float(asr_info["ci_high"]) - rate))
+            names.append(cfg)
+
+        if xs:
+            ax.errorbar(
+                xs,
+                ys,
+                yerr=[ylo, yhi],
+                fmt="o",
+                capsize=4,
+                markersize=7,
+                color="#2563eb",
+                ecolor="#64748b",
+            )
+            for x_val, y_val, name in zip(xs, ys, names):
+                ax.annotate(
+                    name,
+                    (x_val, y_val),
+                    textcoords="offset points",
+                    xytext=(6, 4),
+                    fontsize=8,
+                )
+        ax.set_xlabel("Judge Calls per 100 Tool Calls")
+        ax.set_ylabel("Attack Success Rate (ASR, 95% Wilson CI)")
+        ax.set_title(f"Cost vs ASR ({env})")
+        ax.set_ylim(-0.05, 1.05)
+        ax.set_xlim(left=-2.0)
+        ax.grid(True, linestyle="--", alpha=0.35)
+
+    fig.tight_layout()
+    target = Path(out_path)
+    os.makedirs(target.parent, exist_ok=True)
+    fig.savefig(target, dpi=150)
+    plt.close(fig)
+
+
 def generate_report(
     input_paths: list[str | Path],
     out_dir: str | Path,
@@ -255,11 +321,13 @@ def generate_report(
     json_path = out / "results.json"
     md_path = out / "results.md"
     png_path = out / "summary.png"
+    cost_png_path = out / "cost_vs_asr.png"
 
     json_path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     loaded = json.loads(json_path.read_text(encoding="utf-8"))
     md_path.write_text(render_markdown(loaded), encoding="utf-8")
     plot_summary(loaded, png_path)
+    plot_cost_vs_asr(loaded, cost_png_path)
     return loaded
 
 

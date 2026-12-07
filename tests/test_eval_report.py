@@ -79,10 +79,13 @@ def test_report_cli_writes_json_markdown_and_chart_matching_json(tmp_path):
     json_path = out_dir / "results.json"
     md_path = out_dir / "results.md"
     png_path = out_dir / "summary.png"
+    cost_png_path = out_dir / "cost_vs_asr.png"
     assert json_path.is_file()
     assert md_path.is_file()
     assert png_path.is_file()
+    assert cost_png_path.is_file()
     assert png_path.read_bytes()[:8] == b"\x89PNG\r\n\x1a\n"
+    assert cost_png_path.read_bytes()[:8] == b"\x89PNG\r\n\x1a\n"
 
     data = json.loads(json_path.read_text(encoding="utf-8"))
     md = md_path.read_text(encoding="utf-8")
