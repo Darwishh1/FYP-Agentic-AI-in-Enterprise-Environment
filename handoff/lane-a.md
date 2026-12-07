@@ -2,6 +2,19 @@
 
 Newest entry on top. Only Lane A writes this file. Template: PLAN.md section 13.
 
+## 2026-12-07 A1.8 / A1.7 done — OnlineMonitor ready for B3 & Sync Point 1
+Done: Implemented `detection/fusion_v2.py` (`FusionCalibration` + `models/v2/fusion_calib_simulator.joblib`, git-ignored) and replaced the Contract C2 stub in `detection/online.py` with the real `OnlineMonitor` (`load`, non-mutating `score_pre` peek, `score_post` commit + fused session containment at configurable `contain_quantile`, `end_session`, delegation-record skip). Added 5 tests in `tests/test_online_monitor.py` (including zero-drift `rtol=0` parity against `A1.6` offline pre/post/fused scores and flags) and updated `tests/test_online_stub.py` for real simulator loading + missing-profile `None` return. All critical-path Lane A steps for Sync Point 1 (`A0.1`–`A0.3`, `A1.1`–`A1.8`, `A2.1`) are complete and pushed.
+Outputs (paths only, no numbers typed by hand):
+- A1.5 manifest: `reports/models_v2/MANIFEST.json`
+- A1.6 evaluation: `reports/precall_20261207/results.json`, `reports/precall_20261207/results.md`
+- A1.7 online monitor: `detection/fusion_v2.py`, `detection/online.py`, `tests/test_online_monitor.py`, `tests/test_online_stub.py` (local git-ignored artefacts under `models/v2/`: `layer1_pre_iforest.joblib`, `layer2_pre_lstm_ae.joblib`, `fusion_calib_simulator.joblib`)
+- A1.8 handoff: `handoff/lane-a.md`
+Tests: 283 passed, 6 skipped (Windows `fyp_env`, none deselected; 5 new tests in `tests/test_online_monitor.py`, 6 DB-gated skips in `test_enterprise_db.py`)
+Facts in PLAN.md section 11 confirmed or contradicted: Confirmed; online `OnlineMonitor` matches `A1.6` offline pre-call, post-call, fused scores, and alarm flags with `rtol=0, atol=0` across benign holdout and attack sessions.
+Next: Ready for Sync Point 1 merge into `main`. Optional remaining Lane A tasks: `A3.1`–`A3.2` (KPI & report generator) and `A2.2`–`A2.4` (after Mahmoud's OK to install `agentdojo==0.1.35`).
+Blocked on: Mahmoud/Opus cross-check + Sync Point 1 merge (and approval for `A3.1`–`A3.2` or `A2.2`).
+Requests to the other lane / contract change requests: **Notice to Lane B:** Real `OnlineMonitor` (`OnlineMonitor.load("models/v2", profile="simulator")`) is ready for `B3` gate wiring. Contract C2 signatures (`load`, `score_pre`, `score_post`, `end_session`) are unchanged; `contain_quantile` (default `0.95`) is a constructor argument on `OnlineMonitor.__init__`. All three `models/v2/*.joblib` artefacts are already on disk in the shared `models/` junction; `OnlineMonitor.load(...)` returns `None` cleanly if any file is absent.
+
 ## 2026-12-07 A1.6 done (STOP)
 Done: Built `detection/precall_eval.py` and `tests/test_precall_eval.py` reusing frozen `StatisticalFusion`, `causal_alarm_masks`, and `evaluate_three_layers` by import. Verified exact field-by-field parity of frozen post-call models against `reports/fusion/causal_20261111/results.json` on both `simulator_13_scenarios` and `post_freeze_3_scenarios`. Generated pre vs post 7-way ablation, threshold-free PR-AUC/ROC-AUC, per-scenario strict comparison, and pre-block vs post-contain harmful-call containment tables (with 95% Wilson intervals at both `q=0.95` and `q=0.99`) into `reports/precall_20261207/results.json` and `reports/precall_20261207/results.md`.
 Outputs (paths only, no numbers typed by hand): `detection/precall_eval.py`, `tests/test_precall_eval.py`, `reports/precall_20261207/results.json`, `reports/precall_20261207/results.md`, `handoff/lane-a.md`
