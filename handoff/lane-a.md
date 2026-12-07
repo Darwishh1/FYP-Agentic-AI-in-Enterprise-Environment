@@ -2,6 +2,51 @@
 
 Newest entry on top. Only Lane A writes this file. Template: PLAN.md section 13.
 
+## 2026-12-07 A1.6 done (STOP)
+Done: Built `detection/precall_eval.py` and `tests/test_precall_eval.py` reusing frozen `StatisticalFusion`, `causal_alarm_masks`, and `evaluate_three_layers` by import. Verified exact field-by-field parity of frozen post-call models against `reports/fusion/causal_20261111/results.json` on both `simulator_13_scenarios` and `post_freeze_3_scenarios`. Generated pre vs post 7-way ablation, threshold-free PR-AUC/ROC-AUC, per-scenario strict comparison, and pre-block vs post-contain harmful-call containment tables (with 95% Wilson intervals at both `q=0.95` and `q=0.99`) into `reports/precall_20261207/results.json` and `reports/precall_20261207/results.md`.
+Outputs (paths only, no numbers typed by hand): `detection/precall_eval.py`, `tests/test_precall_eval.py`, `reports/precall_20261207/results.json`, `reports/precall_20261207/results.md`, `handoff/lane-a.md`
+Tests: 278 passed, 6 skipped (Windows `fyp_env`, none deselected; 4 new tests in `tests/test_precall_eval.py`)
+Facts in PLAN.md section 11 confirmed or contradicted: Confirmed; post-call parity gate matched `reports/fusion/causal_20261111/results.json` field-for-field with zero diffs.
+Next: A1.7 (real `OnlineMonitor` + `detection/fusion_v2.py` + `models/v2/fusion_calib_simulator.joblib`) and A1.8 handoff once Mahmoud reviews the `A1.6` tables.
+Blocked on: Mahmoud/Opus review of `reports/precall_20261207/results.md` (STOP gate before A1.7).
+Requests to the other lane / contract change requests: None
+
+## 2026-12-07 A1.5 done
+Done: Created `detection/v2_manifest.py` and `tests/test_v2_manifest.py`; verified `logs/benign_train.jsonl` and `logs/benign_calib.jsonl` SHA-256 against `reports/reconciliation_20261110/audit.json`, trained both v2 pre-call models into git-ignored `models/v2/`, and wrote committed `reports/models_v2/MANIFEST.json`.
+Outputs (paths only, no numbers typed by hand): `detection/v2_manifest.py`, `tests/test_v2_manifest.py`, `reports/models_v2/MANIFEST.json`
+Tests: 278 passed, 6 skipped (Windows `fyp_env`, 3 new tests in `tests/test_v2_manifest.py`)
+Facts in PLAN.md section 11 confirmed or contradicted: Confirmed; training/calibration corpus SHA-256 hashes match `audit.json`.
+Next: A1.6 (pre vs post evaluation)
+Blocked on: None
+Requests to the other lane / contract change requests: None
+
+## 2026-12-07 A1.4 done
+Done: Created `PreSequenceFeaturizer` (`detection/sequences_v2.py`), `Layer2PreDetector` and non-mutating `Layer2PreScorer.peek()` (`detection/layer2_v2.py`), extended `detection/train_v2.py` with `--layer 2` and `--layer all`, and added 6 unit tests in `tests/test_layer2_v2.py`.
+Outputs (paths only, no numbers typed by hand): `detection/sequences_v2.py`, `detection/layer2_v2.py`, `detection/train_v2.py`, `tests/test_layer2_v2.py`
+Tests: 278 passed, 6 skipped (Windows `fyp_env`, 6 new tests in `tests/test_layer2_v2.py`)
+Facts in PLAN.md section 11 confirmed or contradicted: Confirmed; no contradictions.
+Next: A1.5 (train and manifest)
+Blocked on: None
+Requests to the other lane / contract change requests: None
+
+## 2026-12-07 A1.3 done
+Done: Created `Layer1PreDetector` (`MODEL_VERSION = 2`) and `Layer1PreScorer` (`detection/layer1_v2.py`), `detection/train_v2.py` (refusing any output path outside `models/v2/`), and 5 unit tests in `tests/test_layer1_v2.py`.
+Outputs (paths only, no numbers typed by hand): `detection/layer1_v2.py`, `detection/train_v2.py`, `tests/test_layer1_v2.py`
+Tests: 278 passed, 6 skipped (Windows `fyp_env`, 5 new tests in `tests/test_layer1_v2.py`)
+Facts in PLAN.md section 11 confirmed or contradicted: Confirmed; no contradictions.
+Next: A1.4 (Layer 2 pre-call detector)
+Blocked on: None
+Requests to the other lane / contract change requests: None
+
+## 2026-12-07 A1.2 done
+Done: Created `PreSessionState` and `PreCallFeaturizer` (`detection/features_v2.py`) implementing Decision 0004 (14 pre-safe features + 4 lagged outcome features at indices 6, 7, 14, 16, non-mutating `peek_vector`, session-preserving `cross_fit_transform` classmethod) and 6 unit tests in `tests/test_features_v2.py`.
+Outputs (paths only, no numbers typed by hand): `detection/features_v2.py`, `tests/test_features_v2.py`
+Tests: 278 passed, 6 skipped (Windows `fyp_env`, 6 new tests in `tests/test_features_v2.py`)
+Facts in PLAN.md section 11 confirmed or contradicted: Confirmed; no contradictions.
+Next: A1.3 (Layer 1 pre-call detector)
+Blocked on: None
+Requests to the other lane / contract change requests: None
+
 ## 2026-12-07 A2.1 done (STOP)
 Done: Cloned `ethz-spylab/agentdojo` at commit `089ed468cf3ed0322acc66b0211f26d9d90dbf60` into git-ignored `data/agentdojo_raw/agentdojo/` using `sparse-checkout set runs` (so upstream `tests/` does not shadow this repo's `tests` package for Lane A or Lane B via the `data` junction). Re-ran frozen `detection.agentdojo.prepare.prepare_agentdojo_corpus()` on the 8 pinned `runs/<model>` subfolders into a temp path and verified exact `.meta.json` equality and byte-for-byte decompressed JSONL reproduction against `data/agentdojo/real_traces.jsonl.gz`. Recorded provenance and reproduction details in `data/agentdojo_raw/SOURCE.md`. Appended `data/agentdojo_raw/*` and `!data/agentdojo_raw/SOURCE.md` to shared `.gitignore`.
 Outputs (paths only, no numbers typed by hand): `data/agentdojo_raw/SOURCE.md`, `.gitignore`, `handoff/lane-a.md`
