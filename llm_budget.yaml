@@ -76,6 +76,8 @@ topologies:
 console:
   session_max_usd: 0.50
   session_max_calls: 200
+  action_log_chars: 3000
+  default_steps: 16
   matchups:
     claude_defends:
       # GPT-6.2 Sol refused the attacker role (OpenAI cyber-safety filter, 2026-12-02),
