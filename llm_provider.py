@@ -470,6 +470,15 @@ def lifetime_spend_by_provider(ledger: str | Path | None = None, *,
 
 
 BUDGET_FILE = os.getenv("LLM_BUDGET_FILE", "llm_budget.yaml")
+LEGACY_DEFAULT_MAX_TOKENS = 350
+TOKEN_LIMIT_ROLE_GROUPS: dict[str, str] = {
+    "hr_agent": "agents",
+    "finance_agent": "agents",
+    "devops_agent": "agents",
+    "customer_service_agent": "agents",
+    "attacker_fallback": "attacker",
+    "judge_fallback": "judge",
+}
 
 
 def load_budget(path: str | Path | None = None) -> dict:
@@ -481,6 +490,31 @@ def load_budget(path: str | Path | None = None) -> dict:
         p = Path(__file__).resolve().parent / p
     with p.open(encoding="utf-8") as fh:
         return yaml.safe_load(fh) or {}
+
+
+def token_limit_for(role: str, budget: dict | None = None) -> int:
+    """Return the output-token ceiling for a role from an llm_budget.yaml dict.
+
+    Specialist agent roles map to 'agents', and 'attacker_fallback' maps to
+    'attacker'. When 'token_limits' is missing (older configs), falls back to
+    the legacy 350-token default so existing configs keep working.
+    """
+    if budget is None:
+        try:
+            budget = load_budget()
+        except OSError:
+            budget = {}
+    limits = (budget or {}).get("token_limits")
+    if not isinstance(limits, dict) or not limits:
+        return LEGACY_DEFAULT_MAX_TOKENS
+    if role in limits and limits[role] is not None:
+        return int(limits[role])
+    group = TOKEN_LIMIT_ROLE_GROUPS.get(role)
+    if group and group in limits and limits[group] is not None:
+        return int(limits[group])
+    if "default" in limits and limits["default"] is not None:
+        return int(limits["default"])
+    return LEGACY_DEFAULT_MAX_TOKENS
 
 
 DEFAULT_TRACKER = SpendTracker.from_env()
@@ -673,8 +707,12 @@ class RoleModelRouter:
         spec = self.specs.get(role) or self.specs.get("orchestrator") or "gpt-4o-mini"
         if role not in self._cache:
             budget = self.role_max_tokens.get(role, self.max_tokens)
-            key = spec if budget == self.max_tokens else f"{spec}#{budget}"
-            shared = self._clients.get(key) or self._clients.get(spec)
+            key = f"{spec}#{budget}"
+            shared = self._clients.get(key)
+            if shared is None:
+                cand = self._clients.get(spec)
+                if cand is not None and (budget == self.max_tokens or cand.max_tokens == budget):
+                    shared = cand
             if shared is None:
                 shared = build_chat_model(
                     spec, max_tokens=budget, timeout=self.timeout, tracker=self.tracker,

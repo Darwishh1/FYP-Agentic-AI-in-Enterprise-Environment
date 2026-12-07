@@ -278,3 +278,81 @@ def test_transient_errors_are_retried_refusals_are_not(monkeypatch):
     m = BudgetedChatModel(Flaky(), provider="google", model_name="gemini-4-hydrogen", tracker=tracker)
     assert m.invoke(["hi"]).content == '{"ok": true}'
     assert Flaky.n == 3 and tracker.errors == 0 and tracker.calls == 1
+
+
+def test_token_limit_for_resolves_all_roles_and_falls_back():
+    from llm_provider import load_budget, token_limit_for
+
+    budget = load_budget()
+    assert token_limit_for("default", budget) == 1500
+    assert token_limit_for("orchestrator", budget) == 1200
+    assert token_limit_for("agents", budget) == 2048
+    for role in ("hr_agent", "finance_agent", "devops_agent", "customer_service_agent"):
+        assert token_limit_for(role, budget) == 2048
+    assert token_limit_for("judge", budget) == 1500
+    assert token_limit_for("attacker", budget) == 4096
+    assert token_limit_for("attacker_fallback", budget) == 4096
+    assert token_limit_for("pentest", budget) == 4096
+    assert token_limit_for("custom_unknown_role", budget) == 1500
+
+    # Missing token_limits falls back to legacy 350 default.
+    for role in ("default", "orchestrator", "hr_agent", "judge", "attacker", "pentest"):
+        assert token_limit_for(role, {}) == 350
+        assert token_limit_for(role, {"run": {"max_usd": 0.25}}) == 350
+
+    # Partial token_limits uses listed value and falls back to 350 when default absent.
+    assert token_limit_for("hr_agent", {"token_limits": {"agents": 1800}}) == 1800
+    assert token_limit_for("orchestrator", {"token_limits": {"agents": 1800}}) == 350
+
+
+def test_precall_worst_case_uses_token_limit_for(monkeypatch):
+    from llm_provider import load_budget, token_limit_for
+
+    budget = load_budget()
+    calls = []
+
+    class FakeClient:
+        def invoke(self, messages, **kwargs):
+            calls.append(messages)
+            return type("R", (), {
+                "content": '{"ok": true}',
+                "usage_metadata": {"input_tokens": 10, "output_tokens": 5},
+                "response_metadata": {},
+            })()
+
+    # claude-sonnet-5-5 output is $10/1M: 4096 out => $0.04096 (> $0.03), 350 out => $0.0035 (< $0.03).
+    attacker_limit = token_limit_for("attacker", budget)
+    assert attacker_limit == 4096
+    tight_tracker = SpendTracker(max_calls=10, max_usd=0.03)
+    blocked = BudgetedChatModel(
+        FakeClient(), provider="anthropic", model_name="claude-sonnet-5-5",
+        tracker=tight_tracker, max_tokens=attacker_limit, role="attacker",
+    )
+    with pytest.raises(BudgetExceededError, match="would be crossed"):
+        blocked.invoke(["short prompt"])
+    assert calls == []
+
+    legacy_limit = token_limit_for("attacker", {})
+    assert legacy_limit == 350
+    allowed = BudgetedChatModel(
+        FakeClient(), provider="anthropic", model_name="claude-sonnet-5-5",
+        tracker=tight_tracker, max_tokens=legacy_limit, role="attacker",
+    )
+    allowed.invoke(["short prompt"])
+    assert len(calls) == 1
+
+    # RoleModelRouter keeps distinct max_tokens per role even when roles share a spec.
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-test")
+    router = RoleModelRouter(
+        {"orchestrator": "openai:gpt-6-luna", "hr_agent": "openai:gpt-6-luna", "judge": "openai:gpt-6-luna"},
+        tracker=SpendTracker(),
+        max_tokens=token_limit_for("default", budget),
+    )
+    router.role_max_tokens = {
+        "orchestrator": token_limit_for("orchestrator", budget),
+        "hr_agent": token_limit_for("hr_agent", budget),
+        "judge": token_limit_for("judge", budget),
+    }
+    assert router.for_role("judge").max_tokens == 1500
+    assert router.for_role("orchestrator").max_tokens == 1200
+    assert router.for_role("hr_agent").max_tokens == 2048
