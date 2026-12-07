@@ -81,7 +81,7 @@ if PLANNER_MODE == "llm":
 
 planner = build_planner(PLANNER_MODE, model=_router if _router is not None else _model, seed=PLANNER_SEED)
 
-monitor = SecurityMonitor()
+monitor = SecurityMonitor(os.getenv("POLICY_PATH", "policy.yaml"))
 event_logger = EventLogger()
 
 #: When False the gate runs the rules and records the verdict but blocks nothing.
