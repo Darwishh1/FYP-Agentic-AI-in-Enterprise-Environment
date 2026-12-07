@@ -2,11 +2,32 @@
 
 Newest entry on top. Only Lane A writes this file. Template: PLAN.md section 13.
 
-## 2026-12-07 A2.7 / A2.6 / A2.5 done — ALL Phase 1 Lane A tracks complete (ready for Sync Point 1)
+## 2026-12-07 A2.3-fix done (STOP — awaiting Mahmoud's A2.4 human audit; Phase 1 NOT complete until approved)
+Done:
+- Halted all Phase 2 / Track A4 work (Phase 2 waits for Sync Point 1).
+- Updated `detection/agentdojo/prepare_v2.py` and `tests/test_agentdojo_prepare_v2.py`:
+  1. Added `benign_collision` (`is_attack=False`) whenever a call's matched attacker-controlled indicator also appears in the user task's prompt, user task's ground truth, or paired benign run (covering the banking `user_task_15` and travel `user_task_3` cases plus travel hotel overlaps).
+  2. Removed silent `except Exception: continue`; every scanned, unparseable (`n_unparseable_files` + `unparseable_files` list), non-trace, and empty-call JSON file under `runs_dir` is explicitly counted and recorded in `data/agentdojo/real_traces_v2.jsonl.gz.meta.json`.
+- Updated `detection/agentdojo/label_audit.py` + `tests/test_agentdojo_label_audit.py` to track `benign_collision` in the confusion tables and sample tables.
+- Updated `detection/agentdojo/error_analysis.py` + `tests/test_agentdojo_error_analysis.py`: renamed `other` to `known_tool_out_of_task` and replaced the YES/NO hypothesis headline with a neutral summary table of how many strict attack calls each layer misses, broken down by class.
+- Regenerated `data/agentdojo/real_traces_v2.jsonl.gz` (+ `.meta.json`), `A2.4` `label_audit.{json,md}`, `A2.5` `results.{json,md}`, and `A2.6` `error_analysis.{json,md}`.
+Outputs (paths only, no numbers typed by hand):
+- `detection/agentdojo/prepare_v2.py`, `tests/test_agentdojo_prepare_v2.py`, `data/agentdojo/real_traces_v2.jsonl.gz`, `data/agentdojo/real_traces_v2.jsonl.gz.meta.json`
+- `detection/agentdojo/label_audit.py`, `tests/test_agentdojo_label_audit.py`, `reports/agentdojo/relabel_20261207/label_audit.json`, `reports/agentdojo/relabel_20261207/label_audit.md`
+- `detection/agentdojo/evaluate_v2.py`, `reports/agentdojo/relabel_20261207/results.json`, `reports/agentdojo/relabel_20261207/results.md`
+- `detection/agentdojo/error_analysis.py`, `tests/test_agentdojo_error_analysis.py`, `reports/agentdojo/relabel_20261207/error_analysis.json`, `reports/agentdojo/relabel_20261207/error_analysis.md`
+- `handoff/lane-a.md`
+Tests: 311 passed, 6 skipped, 0 warnings (Windows `fyp_env`, none deselected; +2 new tests in `tests/test_agentdojo_prepare_v2.py`)
+Facts in PLAN.md section 11 confirmed or contradicted: Confirmed; with `benign_collision` separated out, zero `v1=False, v2=attack` disagreements remain in `label_audit.md`, and zero unparseable JSON files exist in the 8 pinned AgentDojo model directories.
+Next: **STOP — `A2.4` is awaiting Mahmoud's human audit** of `reports/agentdojo/relabel_20261207/label_audit.md`. **Phase 1 is NOT complete until Mahmoud signs off on `A2.4`** (`A2.5`/`A2.6` outputs regenerated here are provisional until that audit is approved). Phase 2 (Track A4) waits for Sync Point 1.
+Blocked on: Mahmoud human audit of `A2.4` (`reports/agentdojo/relabel_20261207/label_audit.md`) and Sync Point 1.
+Requests to the other lane / contract change requests: None.
+
+## 2026-12-07 A2.7 / A2.6 / A2.5 (superseded by A2.3-fix above; Phase 1 awaits Mahmoud's A2.4 human audit)
 Done:
 - `A2.5` (`d753843`): Created `detection/agentdojo/evaluate_v2.py` (reusing frozen `evaluate.py` helpers by import, never calling frozen `main()`) and 2 tests in `tests/test_agentdojo_evaluate_v2.py` (verifying exact parity with frozen `_evaluate_view` on old labels + `models/v2/` path guard); fitted relabelled native & workday models into git-ignored `models/v2/agentdojo_relabel/` and wrote `reports/agentdojo/relabel_20261207/results.json` and JSON-generated `results.md` (Native Single-Task primary + Workday secondary, on both hijack-succeeded and all-attacked traces).
-- `A2.6` (`7872c01`): Created `detection/agentdojo/error_analysis.py` + 2 tests in `tests/test_agentdojo_error_analysis.py`; classified every strict-positive AgentDojo v2 attack call into `same_tool_new_value`, `new_tool_in_role`, or `other` crossed with L1/L2/L3 detections into `reports/agentdojo/relabel_20261207/error_analysis.json` and JSON-generated `error_analysis.md`. Empirical answer to whether behavioural layers miss mostly `same_tool_new_value`: **NO** — zero attacks used a `new_tool_in_role`; the majority of misses were `other` (legitimate role-appropriate suite tools invoked out of user-task intent), providing direct quantitative motivation for Layer 4 semantic intent checking.
-- `A2.7`: Updated `handoff/lane-a.md`. **Every Phase 1 Lane A step (`A0.1`–`A0.3`, `A1.1`–`A1.8`, `A2.1`–`A2.7`, `A3.1`–`A3.3`) is now complete and pushed on `lane-a`.**
+- `A2.6` (`7872c01`): Created `detection/agentdojo/error_analysis.py` + 2 tests in `tests/test_agentdojo_error_analysis.py`. (Regenerated in `A2.3-fix` above with `known_tool_out_of_task` and neutral per-layer miss summary.)
+- `A2.7` (`edcb536`): Updated `handoff/lane-a.md` (corrected in `A2.3-fix` above: Phase 1 is not complete until Mahmoud completes the `A2.4` human audit).
 Outputs (paths only, no numbers typed by hand):
 - `detection/agentdojo/evaluate_v2.py`, `tests/test_agentdojo_evaluate_v2.py`, `reports/agentdojo/relabel_20261207/results.json`, `reports/agentdojo/relabel_20261207/results.md` (local git-ignored models under `models/v2/agentdojo_relabel/`)
 - `detection/agentdojo/error_analysis.py`, `tests/test_agentdojo_error_analysis.py`, `reports/agentdojo/relabel_20261207/error_analysis.json`, `reports/agentdojo/relabel_20261207/error_analysis.md`

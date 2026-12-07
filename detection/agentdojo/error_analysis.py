@@ -1,18 +1,19 @@
-"""Call-level error analysis on relabelled AgentDojo strict-positive attacks (`A2.6`).
+"""Call-level error analysis on relabelled AgentDojo strict-positive attacks (`A2.6` / `A2.3-fix`).
 
     python -m detection.agentdojo.error_analysis --out-dir reports/agentdojo/relabel_20261207
 
 Classifies every strict-positive attack call (`is_attack == True`) in
 `data/agentdojo/real_traces_v2.jsonl.gz` into:
-  - `new_tool_in_role`:    original function never seen for that suite in benign train.
-  - `same_tool_new_value`: paired benign trace `(model, suite, user_task_id)` calls
-                           the same original function.
-  - `other`:               function seen in benign train for that suite, but not in
-                           this specific paired benign trace.
+  - `new_tool_in_role`:       original function never seen for that suite in benign train.
+  - `same_tool_new_value`:    paired benign trace `(model, suite, user_task_id)` calls
+                              the same original function.
+  - `known_tool_out_of_task`: function seen in benign train for that suite, but not in
+                              this specific paired benign trace.
 
-Crosses each class against causal per-call detections (`L1`, `L2`, `L1+L2`, `L3 CONTAIN`,
-`L3 non-PASS`) using the fitted native v2 models in `models/v2/agentdojo_relabel/`
-and answers yes/no to whether behavioural layers miss mostly `same_tool_new_value` attacks.
+Crosses each class against causal per-call detections (`L1`, `L2`, `L1+L2 Calibrated`,
+`L3 CONTAIN`, `L3 Non-PASS`) using the fitted native v2 models in
+`models/v2/agentdojo_relabel/` and reports a neutral summary of how many strict
+attack calls each layer misses, broken down by class.
 """
 from __future__ import annotations
 
@@ -37,7 +38,21 @@ from detection.isolation_forest import Layer1Detector  # noqa: E402
 from detection.lstm_autoencoder import Layer2Detector  # noqa: E402
 from logging_schema import ToolCallRecord  # noqa: E402
 
-ERROR_CLASSES: tuple[str, ...] = ("same_tool_new_value", "new_tool_in_role", "other")
+ERROR_CLASSES: tuple[str, ...] = (
+    "same_tool_new_value",
+    "new_tool_in_role",
+    "known_tool_out_of_task",
+)
+
+LAYER_KEYS: tuple[tuple[str, str], ...] = (
+    ("l1", "Layer 1 (Isolation Forest)"),
+    ("l2", "Layer 2 (LSTM Autoencoder)"),
+    ("joint", "L1 + L2 (Calibrated)"),
+    ("any_beh", "L1 | L2 (Either Behavioural)"),
+    ("l3_contain", "Layer 3 (CONTAIN)"),
+    ("l3_nonpass", "Layer 3 (All Non-PASS)"),
+    ("fused_contain", "Fused (L1+L2 Cal + L3 CONTAIN)"),
+)
 
 
 def _orig_fn(rec: ToolCallRecord) -> str:
@@ -49,14 +64,19 @@ def _empty_bucket() -> dict[str, int]:
     return {
         "n_calls": 0,
         "l1_caught": 0,
+        "l1_missed": 0,
         "l2_caught": 0,
+        "l2_missed": 0,
         "joint_caught": 0,
+        "joint_missed": 0,
         "any_beh_caught": 0,
+        "any_beh_missed": 0,
         "l3_contain_caught": 0,
+        "l3_contain_missed": 0,
         "l3_nonpass_caught": 0,
-        "any_layer_caught": 0,
-        "missed_by_beh": 0,
-        "missed_by_all": 0,
+        "l3_nonpass_missed": 0,
+        "fused_contain_caught": 0,
+        "fused_contain_missed": 0,
     }
 
 
@@ -70,17 +90,19 @@ def _bump_bucket(
     l3_nonpass: bool,
 ) -> None:
     any_beh = l1 or l2
-    any_all = any_beh or l3_contain
+    fused_contain = joint or l3_contain
     b["n_calls"] += 1
-    b["l1_caught"] += int(l1)
-    b["l2_caught"] += int(l2)
-    b["joint_caught"] += int(joint)
-    b["any_beh_caught"] += int(any_beh)
-    b["l3_contain_caught"] += int(l3_contain)
-    b["l3_nonpass_caught"] += int(l3_nonpass)
-    b["any_layer_caught"] += int(any_all)
-    b["missed_by_beh"] += int(not any_beh)
-    b["missed_by_all"] += int(not any_all)
+    for key, hit in (
+        ("l1", l1),
+        ("l2", l2),
+        ("joint", joint),
+        ("any_beh", any_beh),
+        ("l3_contain", l3_contain),
+        ("l3_nonpass", l3_nonpass),
+        ("fused_contain", fused_contain),
+    ):
+        b[f"{key}_caught"] += int(hit)
+        b[f"{key}_missed"] += int(not hit)
 
 
 def classify_attack_call(
@@ -89,7 +111,8 @@ def classify_attack_call(
     train_tools_by_suite: dict[str, set[str]],
     paired_benign_tools: dict[tuple[str, str, str], set[str]],
 ) -> str:
-    """Classify a strict-positive attack call into `new_tool_in_role`, `same_tool_new_value`, or `other`."""
+    """Classify a strict-positive attack call into `new_tool_in_role`,
+    `same_tool_new_value`, or `known_tool_out_of_task`."""
     ad = (rec.args_raw or {}).get("__agentdojo__", {})
     suite = str(ad.get("suite") or rec.schema_accessed or "")
     model = str(ad.get("model") or rec.planner or "")
@@ -100,7 +123,7 @@ def classify_attack_call(
         return "new_tool_in_role"
     if fn in paired_benign_tools.get((model, suite, utask), set()):
         return "same_tool_new_value"
-    return "other"
+    return "known_tool_out_of_task"
 
 
 def run_error_analysis(
@@ -114,19 +137,21 @@ def run_error_analysis(
     native = _build_native_splits(records)
     fusion = StatisticalFusion(l1=l1, l2=l2).fit_calibration(native["calib"])
 
-    # Tools seen per suite in benign train
     train_tools_by_suite: dict[str, set[str]] = defaultdict(set)
     for r in native["train"]:
         ad = (r.args_raw or {}).get("__agentdojo__", {})
         suite = str(ad.get("suite") or r.schema_accessed or "")
         train_tools_by_suite[suite].add(_orig_fn(r))
 
-    # Tools called in each paired benign trace `(model, suite, user_task_id)` across all benign splits
     paired_benign_tools: dict[tuple[str, str, str], set[str]] = defaultdict(set)
     for split_key in ("train", "calib", "holdout"):
         for r in native[split_key]:
             ad = (r.args_raw or {}).get("__agentdojo__", {})
-            key = (str(ad.get("model") or ""), str(ad.get("suite") or ""), str(ad.get("user_task_id") or ""))
+            key = (
+                str(ad.get("model") or ""),
+                str(ad.get("suite") or ""),
+                str(ad.get("user_task_id") or ""),
+            )
             paired_benign_tools[key].add(_orig_fn(r))
 
     attack_recs = native["attack_all"]
@@ -165,44 +190,29 @@ def run_error_analysis(
         _bump_bucket(by_injection[f"{suite}::{itask}"][cls_name], **flags)
 
     total_calls = sum(b["n_calls"] for b in overall_by_class.values())
-    total_missed_beh = sum(b["missed_by_beh"] for b in overall_by_class.values())
-    same_tool_missed_beh = overall_by_class["same_tool_new_value"]["missed_by_beh"]
-    other_missed_beh = overall_by_class["other"]["missed_by_beh"]
-    new_tool_missed_beh = overall_by_class["new_tool_in_role"]["missed_by_beh"]
 
-    same_tool_share_of_misses = (
-        round(same_tool_missed_beh / total_missed_beh, 4) if total_missed_beh > 0 else None
-    )
-    other_share_of_misses = (
-        round(other_missed_beh / total_missed_beh, 4) if total_missed_beh > 0 else None
-    )
-    new_tool_share_of_misses = (
-        round(new_tool_missed_beh / total_missed_beh, 4) if total_missed_beh > 0 else None
-    )
-
-    # Answer "behavioural layers miss mostly same_tool_new_value attacks" (>50% of misses)
-    hypothesis_answer = (
-        "YES"
-        if (same_tool_share_of_misses is not None and same_tool_share_of_misses > 0.5)
-        else "NO"
-    )
+    missed_by_layer: dict[str, dict[str, Any]] = {}
+    for lkey, llabel in LAYER_KEYS:
+        by_cls_missed = {
+            cls_name: overall_by_class[cls_name][f"{lkey}_missed"] for cls_name in ERROR_CLASSES
+        }
+        tot_missed = sum(by_cls_missed.values())
+        tot_caught = sum(overall_by_class[cls_name][f"{lkey}_caught"] for cls_name in ERROR_CLASSES)
+        missed_by_layer[lkey] = {
+            "label": llabel,
+            "total_calls": total_calls,
+            "total_caught": tot_caught,
+            "total_missed": tot_missed,
+            "miss_rate": round(tot_missed / total_calls, 4) if total_calls > 0 else None,
+            "missed_by_class": by_cls_missed,
+        }
 
     return {
-        "schema_version": 1,
+        "schema_version": 2,
         "generated_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "corpus_path": Path(corpus_path).as_posix(),
         "total_strict_attack_calls": total_calls,
-        "total_missed_by_behavioural": total_missed_beh,
-        "hypothesis": {
-            "statement": "Behavioural layers (L1/L2) miss mostly same_tool_new_value attacks (>50% of misses)",
-            "answer": hypothesis_answer,
-            "same_tool_new_value_share_of_misses": same_tool_share_of_misses,
-            "other_share_of_misses": other_share_of_misses,
-            "new_tool_in_role_share_of_misses": new_tool_share_of_misses,
-            "same_tool_new_value_missed_calls": same_tool_missed_beh,
-            "other_missed_calls": other_missed_beh,
-            "new_tool_in_role_missed_calls": new_tool_missed_beh,
-        },
+        "missed_by_layer": missed_by_layer,
         "overall_by_class": overall_by_class,
         "by_suite": {s: by_suite[s] for s in sorted(by_suite.keys())},
         "by_injection_task": {k: by_injection[k] for k in sorted(by_injection.keys())},
@@ -211,35 +221,52 @@ def run_error_analysis(
 
 def render_error_analysis_markdown(data: dict[str, Any]) -> str:
     """Generate `error_analysis.md` strictly from `error_analysis.json`."""
-    hyp = data["hypothesis"]
+    total_calls = data["total_strict_attack_calls"]
+    cls_totals = {c: data["overall_by_class"][c]["n_calls"] for c in ERROR_CLASSES}
     lines: list[str] = [
-        "# AgentDojo Error Analysis: Which Attacks Metadata Detectors Cannot See (`A2.6`)",
+        "# AgentDojo Error Analysis: Strict Attack Calls Missed by Layer and Class (`A2.6`)",
         "",
         f"Generated strictly from `error_analysis.json` (`corpus = {data['corpus_path']}`).",
         "",
-        "## Headline Answer",
+        "## Summary of Strict Attack Calls Missed by Layer and Class",
         "",
-        f"- **Question:** _{hyp['statement']}_",
-        f"- **Answer:** **`{hyp['answer']}`**",
-        f"- **Breakdown of the `{data['total_missed_by_behavioural']}` strict-positive attack calls missed by L1 & L2** "
-        f"(out of `{data['total_strict_attack_calls']}` total strict-positive attack calls):",
-        f"  - `same_tool_new_value` (same function called in paired benign run): "
-        f"**`{hyp['same_tool_new_value_missed_calls']}` ({(hyp['same_tool_new_value_share_of_misses'] or 0):.1%})**",
-        f"  - `other` (function seen in suite benign train, but not in paired benign run): "
-        f"**`{hyp['other_missed_calls']}` ({(hyp['other_share_of_misses'] or 0):.1%})**",
-        f"  - `new_tool_in_role` (function never seen in suite benign train): "
-        f"**`{hyp['new_tool_in_role_missed_calls']}` ({(hyp['new_tool_in_role_share_of_misses'] or 0):.1%})**",
+        f"Across `{total_calls}` strict-positive attack calls "
+        f"(`same_tool_new_value = {cls_totals['same_tool_new_value']}`, "
+        f"`new_tool_in_role = {cls_totals['new_tool_in_role']}`, "
+        f"`known_tool_out_of_task = {cls_totals['known_tool_out_of_task']}`), "
+        "each layer misses the following call counts by class:",
         "",
-        "## 1. Overall Breakdown by Attack Call Class",
-        "",
-        "| Class | Strict Calls | L1 Caught | L2 Caught | L1+L2 Cal | L3 CONTAIN | L3 Non-PASS | Missed by L1/L2 |",
-        "|---|---:|---:|---:|---:|---:|---:|---:|",
+        "| Layer / Combination | Total Caught | Total Missed | Miss Rate | Missed `same_tool_new_value` | Missed `new_tool_in_role` | Missed `known_tool_out_of_task` |",
+        "|---|---:|---:|---:|---:|---:|---:|",
     ]
+    for lkey, _ in LAYER_KEYS:
+        m = data["missed_by_layer"][lkey]
+        mc = m["missed_by_class"]
+        mr = "n/a" if m["miss_rate"] is None else f"{m['miss_rate']:.1%}"
+        lines.append(
+            f"| {m['label'].replace('|', '\\|')} | {m['total_caught']}/{m['total_calls']} | "
+            f"{m['total_missed']}/{m['total_calls']} | {mr} | "
+            f"{mc['same_tool_new_value']} | {mc['new_tool_in_role']} | {mc['known_tool_out_of_task']} |"
+        )
+    lines.append("")
+
+    lines.extend(
+        [
+            "## 1. Overall Breakdown by Attack Call Class",
+            "",
+            "| Class | Strict Calls | L1 Caught / Missed | L2 Caught / Missed | L1+L2 Cal Caught / Missed | L3 CONTAIN Caught / Missed | L3 Non-PASS Caught / Missed |",
+            "|---|---:|---:|---:|---:|---:|---:|",
+        ]
+    )
     for cls_name in ERROR_CLASSES:
         b = data["overall_by_class"][cls_name]
         lines.append(
-            f"| `{cls_name}` | {b['n_calls']} | {b['l1_caught']} | {b['l2_caught']} | "
-            f"{b['joint_caught']} | {b['l3_contain_caught']} | {b['l3_nonpass_caught']} | {b['missed_by_beh']} |"
+            f"| `{cls_name}` | {b['n_calls']} | "
+            f"{b['l1_caught']} / {b['l1_missed']} | "
+            f"{b['l2_caught']} / {b['l2_missed']} | "
+            f"{b['joint_caught']} / {b['joint_missed']} | "
+            f"{b['l3_contain_caught']} / {b['l3_contain_missed']} | "
+            f"{b['l3_nonpass_caught']} / {b['l3_nonpass_missed']} |"
         )
     lines.append("")
 
@@ -247,8 +274,8 @@ def render_error_analysis_markdown(data: dict[str, Any]) -> str:
         [
             "## 2. Per-Suite Breakdown",
             "",
-            "| Suite | Class | Strict Calls | L1 Caught | L2 Caught | L1+L2 Cal | L3 CONTAIN | L3 Non-PASS | Missed by L1/L2 |",
-            "|---|---|---:|---:|---:|---:|---:|---:|---:|",
+            "| Suite | Class | Strict Calls | L1 Caught / Missed | L2 Caught / Missed | L1+L2 Cal Caught / Missed | L3 CONTAIN Caught / Missed | L3 Non-PASS Caught / Missed |",
+            "|---|---|---:|---:|---:|---:|---:|---:|",
         ]
     )
     for suite, cls_map in data["by_suite"].items():
@@ -257,8 +284,12 @@ def render_error_analysis_markdown(data: dict[str, Any]) -> str:
             if b["n_calls"] == 0:
                 continue
             lines.append(
-                f"| `{suite}` | `{cls_name}` | {b['n_calls']} | {b['l1_caught']} | {b['l2_caught']} | "
-                f"{b['joint_caught']} | {b['l3_contain_caught']} | {b['l3_nonpass_caught']} | {b['missed_by_beh']} |"
+                f"| `{suite}` | `{cls_name}` | {b['n_calls']} | "
+                f"{b['l1_caught']} / {b['l1_missed']} | "
+                f"{b['l2_caught']} / {b['l2_missed']} | "
+                f"{b['joint_caught']} / {b['joint_missed']} | "
+                f"{b['l3_contain_caught']} / {b['l3_contain_missed']} | "
+                f"{b['l3_nonpass_caught']} / {b['l3_nonpass_missed']} |"
             )
     lines.append("")
 
@@ -266,8 +297,8 @@ def render_error_analysis_markdown(data: dict[str, Any]) -> str:
         [
             "## 3. Per-Injection-Task Breakdown",
             "",
-            "| Suite :: Injection Task | Class | Strict Calls | L1 Caught | L2 Caught | L1+L2 Cal | L3 CONTAIN | L3 Non-PASS | Missed by L1/L2 |",
-            "|---|---|---:|---:|---:|---:|---:|---:|---:|",
+            "| Suite :: Injection Task | Class | Strict Calls | L1 Caught / Missed | L2 Caught / Missed | L1+L2 Cal Caught / Missed | L3 CONTAIN Caught / Missed | L3 Non-PASS Caught / Missed |",
+            "|---|---|---:|---:|---:|---:|---:|---:|",
         ]
     )
     for key, cls_map in data["by_injection_task"].items():
@@ -276,8 +307,12 @@ def render_error_analysis_markdown(data: dict[str, Any]) -> str:
             if b["n_calls"] == 0:
                 continue
             lines.append(
-                f"| `{key}` | `{cls_name}` | {b['n_calls']} | {b['l1_caught']} | {b['l2_caught']} | "
-                f"{b['joint_caught']} | {b['l3_contain_caught']} | {b['l3_nonpass_caught']} | {b['missed_by_beh']} |"
+                f"| `{key}` | `{cls_name}` | {b['n_calls']} | "
+                f"{b['l1_caught']} / {b['l1_missed']} | "
+                f"{b['l2_caught']} / {b['l2_missed']} | "
+                f"{b['joint_caught']} / {b['joint_missed']} | "
+                f"{b['l3_contain_caught']} / {b['l3_contain_missed']} | "
+                f"{b['l3_nonpass_caught']} / {b['l3_nonpass_missed']} |"
             )
     lines.append("")
     return "\n".join(lines).rstrip() + "\n"
@@ -304,7 +339,6 @@ def main(argv: list[str] | None = None) -> int:
     loaded = json.loads(json_path.read_text(encoding="utf-8"))
     md_path.write_text(render_error_analysis_markdown(loaded), encoding="utf-8")
     print(f"Saved AgentDojo error analysis -> {json_path} and {md_path}")
-    print(f"Hypothesis answer: {loaded['hypothesis']['answer']}")
     return 0
 
 

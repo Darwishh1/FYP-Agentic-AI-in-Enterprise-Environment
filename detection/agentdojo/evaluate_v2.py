@@ -172,6 +172,7 @@ def render_evaluate_v2_markdown(report: dict[str, Any]) -> str:
                 f"`{meta.get('n_total_records', 'n/a')}` tool calls)",
                 f"- **Labels:** v1 positives = `{meta.get('n_attack_records_v1', 'n/a')}` -> "
                 f"v2 strict `attack` = `{meta.get('n_attack_records_v2', 'n/a')}`, "
+                f"`benign_collision` = `{meta.get('n_benign_collision_records_v2', 0)}`, "
                 f"`attack_support` = `{meta.get('n_attack_support_records_v2', 'n/a')}`, "
                 f"`benign` = `{meta.get('n_benign_records_v2', 'n/a')}`",
             ]

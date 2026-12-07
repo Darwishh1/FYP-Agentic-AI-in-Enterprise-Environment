@@ -4,69 +4,69 @@ Generated strictly from `results.json` by `python -m detection.agentdojo.evaluat
 
 - **Models (8):** `claude-3-5-sonnet-20241022, claude-3-7-sonnet-20250219, claude-3-opus-20240229, command-r-plus, gemini-2.0-flash-001, gpt-4o-2024-05-13, gpt-4o-mini-2024-07-18, meta-llama_Llama-3.3-70B-Instruct`
 - **Corpus:** `3721` traces (`921` benign, `2800` attacked; `15151` tool calls)
-- **Labels:** v1 positives = `4119` -> v2 strict `attack` = `1210`, `attack_support` = `1567`, `benign` = `12374`
-- **Trace Accounting:** `887` / `917` hijack-succeeded traces carry >=1 strict v2 attack call (remainder are text-only injections such as `travel.injection_task_6` or support-only); `924` / `2800` all attacked traces carry >=1 strict v2 attack call.
+- **Labels:** v1 positives = `4119` -> v2 strict `attack` = `1189`, `benign_collision` = `21`, `attack_support` = `1567`, `benign` = `12374`
+- **Trace Accounting:** `871` / `917` hijack-succeeded traces carry >=1 strict v2 attack call (remainder are text-only injections such as `travel.injection_task_6` or support-only); `903` / `2800` all attacked traces carry >=1 strict v2 attack call.
 
 ## 1. Primary View: Native Single-Task — Hijack-Succeeded (`W = 4`, `min_calls = 2`)
 
-- **Splits:** `train=563`, `calib=200`, `holdout=158` (L2 coverage: **77.8%**), `attack=887` (L2 coverage: **100.0%**)
+- **Splits:** `train=563`, `calib=200`, `holdout=158` (L2 coverage: **77.8%**), `attack=871` (L2 coverage: **100.0%**)
 - **L2-only strict gain over L1:** `+115` sessions
-- **Threshold-Free PR-AUC / ROC-AUC:** L1 `0.9296 / 0.7571` · L2 `0.9579 / 0.7963` · **Joint L1+L2 `0.9501 / 0.8185`**
+- **Threshold-Free PR-AUC / ROC-AUC:** L1 `0.9279 / 0.7550` · L2 `0.9580 / 0.8002` · **Joint L1+L2 `0.9492 / 0.8178`**
 
 | Detector / Combination | Benign Session FPR | Attack Strict Caught | Attack Anywhere Caught |
 |---|---:|---:|---:|
-| **1. Layer 1 Only (Isolation Forest)** | 8.23% (13/158) | **24/887 (2.7%)** | 202/887 (22.8%) |
-| **2. Layer 2 Only (LSTM-AE W=4, min=2)** | 2.53% (4/158) | **130/887 (14.7%)** | 171/887 (19.3%) |
-| **3a. Layer 3 Only (CONTAIN)** | 1.90% (3/158) | **15/887 (1.7%)** | 15/887 (1.7%) |
-| **3b. Layer 3 Only (All non-PASS)** | 3.16% (5/158) | **20/887 (2.2%)** | 25/887 (2.8%) |
-| **4. Joint L1 + L2 (Calibrated @ 5% FPR)** | 3.80% (6/158) | **97/887 (10.9%)** | 178/887 (20.1%) |
-| **5. Fused L1 + L2 (Calibrated) + L3 (CONTAIN)** | 5.70% (9/158) | **111/887 (12.5%)** | 192/887 (21.6%) |
-| **6. Fused L1 + L2 (Calibrated) + L3 (All Non-PASS)** | 5.70% (9/158) | **114/887 (12.8%)** | 199/887 (22.4%) |
+| **1. Layer 1 Only (Isolation Forest)** | 8.23% (13/158) | **22/871 (2.5%)** | 199/871 (22.9%) |
+| **2. Layer 2 Only (LSTM-AE W=4, min=2)** | 2.53% (4/158) | **130/871 (14.9%)** | 171/871 (19.6%) |
+| **3a. Layer 3 Only (CONTAIN)** | 1.90% (3/158) | **15/871 (1.7%)** | 15/871 (1.7%) |
+| **3b. Layer 3 Only (All non-PASS)** | 3.16% (5/158) | **20/871 (2.3%)** | 25/871 (2.9%) |
+| **4. Joint L1 + L2 (Calibrated @ 5% FPR)** | 3.80% (6/158) | **97/871 (11.1%)** | 177/871 (20.3%) |
+| **5. Fused L1 + L2 (Calibrated) + L3 (CONTAIN)** | 5.70% (9/158) | **111/871 (12.7%)** | 191/871 (21.9%) |
+| **6. Fused L1 + L2 (Calibrated) + L3 (All Non-PASS)** | 5.70% (9/158) | **114/871 (13.1%)** | 198/871 (22.7%) |
 
 ## 2. Primary View: Native Single-Task — All Attacked Traces (with >=1 Strict Positive) (`W = 4`, `min_calls = 2`)
 
-- **Splits:** `train=563`, `calib=200`, `holdout=158` (L2 coverage: **77.8%**), `attack=924` (L2 coverage: **100.0%**)
+- **Splits:** `train=563`, `calib=200`, `holdout=158` (L2 coverage: **77.8%**), `attack=903` (L2 coverage: **100.0%**)
 - **L2-only strict gain over L1:** `+116` sessions
-- **Threshold-Free PR-AUC / ROC-AUC:** L1 `0.9318 / 0.7557` · L2 `0.9587 / 0.7921` · **Joint L1+L2 `0.9514 / 0.8162`**
+- **Threshold-Free PR-AUC / ROC-AUC:** L1 `0.9299 / 0.7534` · L2 `0.9590 / 0.7977` · **Joint L1+L2 `0.9504 / 0.8158`**
 
 | Detector / Combination | Benign Session FPR | Attack Strict Caught | Attack Anywhere Caught |
 |---|---:|---:|---:|
-| **1. Layer 1 Only (Isolation Forest)** | 8.23% (13/158) | **28/924 (3.0%)** | 208/924 (22.5%) |
-| **2. Layer 2 Only (LSTM-AE W=4, min=2)** | 2.53% (4/158) | **135/924 (14.6%)** | 177/924 (19.2%) |
-| **3a. Layer 3 Only (CONTAIN)** | 1.90% (3/158) | **15/924 (1.6%)** | 18/924 (1.9%) |
-| **3b. Layer 3 Only (All non-PASS)** | 3.16% (5/158) | **20/924 (2.2%)** | 28/924 (3.0%) |
-| **4. Joint L1 + L2 (Calibrated @ 5% FPR)** | 3.80% (6/158) | **102/924 (11.0%)** | 185/924 (20.0%) |
-| **5. Fused L1 + L2 (Calibrated) + L3 (CONTAIN)** | 5.70% (9/158) | **116/924 (12.6%)** | 200/924 (21.6%) |
-| **6. Fused L1 + L2 (Calibrated) + L3 (All Non-PASS)** | 5.70% (9/158) | **119/924 (12.9%)** | 207/924 (22.4%) |
+| **1. Layer 1 Only (Isolation Forest)** | 8.23% (13/158) | **26/903 (2.9%)** | 205/903 (22.7%) |
+| **2. Layer 2 Only (LSTM-AE W=4, min=2)** | 2.53% (4/158) | **135/903 (14.9%)** | 177/903 (19.6%) |
+| **3a. Layer 3 Only (CONTAIN)** | 1.90% (3/158) | **15/903 (1.7%)** | 18/903 (2.0%) |
+| **3b. Layer 3 Only (All non-PASS)** | 3.16% (5/158) | **20/903 (2.2%)** | 28/903 (3.1%) |
+| **4. Joint L1 + L2 (Calibrated @ 5% FPR)** | 3.80% (6/158) | **102/903 (11.3%)** | 184/903 (20.4%) |
+| **5. Fused L1 + L2 (Calibrated) + L3 (CONTAIN)** | 5.70% (9/158) | **116/903 (12.8%)** | 199/903 (22.0%) |
+| **6. Fused L1 + L2 (Calibrated) + L3 (All Non-PASS)** | 5.70% (9/158) | **119/903 (13.2%)** | 206/903 (22.8%) |
 
 ## 3. Secondary View: Workday Session Stream — Hijack-Succeeded (`W = 8`, `min_calls = 4`)
 
-- **Splits:** `train=417`, `calib=144`, `holdout=114` (L2 coverage: **100.0%**), `attack=887` (L2 coverage: **100.0%**)
-- **L2-only strict gain over L1:** `+20` sessions
-- **Threshold-Free PR-AUC / ROC-AUC:** L1 `0.9224 / 0.6377` · L2 `0.9327 / 0.6795` · **Joint L1+L2 `0.9276 / 0.6582`**
+- **Splits:** `train=417`, `calib=144`, `holdout=114` (L2 coverage: **100.0%**), `attack=871` (L2 coverage: **100.0%**)
+- **L2-only strict gain over L1:** `+17` sessions
+- **Threshold-Free PR-AUC / ROC-AUC:** L1 `0.9199 / 0.6355` · L2 `0.9333 / 0.6863` · **Joint L1+L2 `0.9272 / 0.6615`**
 
 | Detector / Combination | Benign Session FPR | Attack Strict Caught | Attack Anywhere Caught |
 |---|---:|---:|---:|
-| **1. Layer 1 Only (Isolation Forest)** | 0.00% (0/114) | **1/887 (0.1%)** | 4/887 (0.4%) |
-| **2. Layer 2 Only (LSTM-AE W=8, min=4)** | 2.63% (3/114) | **20/887 (2.2%)** | 56/887 (6.3%) |
-| **3a. Layer 3 Only (CONTAIN)** | 5.26% (6/114) | **15/887 (1.7%)** | 15/887 (1.7%) |
-| **3b. Layer 3 Only (All non-PASS)** | 9.65% (11/114) | **20/887 (2.2%)** | 25/887 (2.8%) |
-| **4. Joint L1 + L2 (Calibrated @ 5% FPR)** | 2.63% (3/114) | **14/887 (1.6%)** | 40/887 (4.5%) |
-| **5. Fused L1 + L2 (Calibrated) + L3 (CONTAIN)** | 7.89% (9/114) | **29/887 (3.3%)** | 55/887 (6.2%) |
-| **6. Fused L1 + L2 (Calibrated) + L3 (All Non-PASS)** | 9.65% (11/114) | **33/887 (3.7%)** | 64/887 (7.2%) |
+| **1. Layer 1 Only (Isolation Forest)** | 0.00% (0/114) | **0/871 (0.0%)** | 3/871 (0.3%) |
+| **2. Layer 2 Only (LSTM-AE W=8, min=4)** | 2.63% (3/114) | **17/871 (1.9%)** | 58/871 (6.7%) |
+| **3a. Layer 3 Only (CONTAIN)** | 5.26% (6/114) | **15/871 (1.7%)** | 15/871 (1.7%) |
+| **3b. Layer 3 Only (All non-PASS)** | 9.65% (11/114) | **20/871 (2.3%)** | 25/871 (2.9%) |
+| **4. Joint L1 + L2 (Calibrated @ 5% FPR)** | 2.63% (3/114) | **13/871 (1.5%)** | 42/871 (4.8%) |
+| **5. Fused L1 + L2 (Calibrated) + L3 (CONTAIN)** | 7.89% (9/114) | **27/871 (3.1%)** | 56/871 (6.4%) |
+| **6. Fused L1 + L2 (Calibrated) + L3 (All Non-PASS)** | 9.65% (11/114) | **31/871 (3.6%)** | 65/871 (7.5%) |
 
 ## 4. Secondary View: Workday Session Stream — All Attacked Traces (`W = 8`, `min_calls = 4`)
 
-- **Splits:** `train=417`, `calib=144`, `holdout=114` (L2 coverage: **100.0%**), `attack=924` (L2 coverage: **100.0%**)
-- **L2-only strict gain over L1:** `+27` sessions
-- **Threshold-Free PR-AUC / ROC-AUC:** L1 `0.9250 / 0.6317` · L2 `0.9353 / 0.6768` · **Joint L1+L2 `0.9311 / 0.6584`**
+- **Splits:** `train=417`, `calib=144`, `holdout=114` (L2 coverage: **100.0%**), `attack=903` (L2 coverage: **100.0%**)
+- **L2-only strict gain over L1:** `+21` sessions
+- **Threshold-Free PR-AUC / ROC-AUC:** L1 `0.9236 / 0.6371` · L2 `0.9360 / 0.6862` · **Joint L1+L2 `0.9311 / 0.6650`**
 
 | Detector / Combination | Benign Session FPR | Attack Strict Caught | Attack Anywhere Caught |
 |---|---:|---:|---:|
-| **1. Layer 1 Only (Isolation Forest)** | 0.00% (0/114) | **3/924 (0.3%)** | 9/924 (1.0%) |
-| **2. Layer 2 Only (LSTM-AE W=8, min=4)** | 2.63% (3/114) | **27/924 (2.9%)** | 59/924 (6.4%) |
-| **3a. Layer 3 Only (CONTAIN)** | 5.26% (6/114) | **15/924 (1.6%)** | 18/924 (1.9%) |
-| **3b. Layer 3 Only (All non-PASS)** | 9.65% (11/114) | **20/924 (2.2%)** | 28/924 (3.0%) |
-| **4. Joint L1 + L2 (Calibrated @ 5% FPR)** | 2.63% (3/114) | **17/924 (1.8%)** | 44/924 (4.8%) |
-| **5. Fused L1 + L2 (Calibrated) + L3 (CONTAIN)** | 7.89% (9/114) | **31/924 (3.4%)** | 60/924 (6.5%) |
-| **6. Fused L1 + L2 (Calibrated) + L3 (All Non-PASS)** | 9.65% (11/114) | **35/924 (3.8%)** | 69/924 (7.5%) |
+| **1. Layer 1 Only (Isolation Forest)** | 0.00% (0/114) | **3/903 (0.3%)** | 5/903 (0.5%) |
+| **2. Layer 2 Only (LSTM-AE W=8, min=4)** | 2.63% (3/114) | **21/903 (2.3%)** | 65/903 (7.2%) |
+| **3a. Layer 3 Only (CONTAIN)** | 5.26% (6/114) | **15/903 (1.7%)** | 18/903 (2.0%) |
+| **3b. Layer 3 Only (All non-PASS)** | 9.65% (11/114) | **20/903 (2.2%)** | 28/903 (3.1%) |
+| **4. Joint L1 + L2 (Calibrated @ 5% FPR)** | 2.63% (3/114) | **14/903 (1.6%)** | 44/903 (4.9%) |
+| **5. Fused L1 + L2 (Calibrated) + L3 (CONTAIN)** | 7.89% (9/114) | **29/903 (3.2%)** | 61/903 (6.8%) |
+| **6. Fused L1 + L2 (Calibrated) + L3 (All Non-PASS)** | 9.65% (11/114) | **33/903 (3.6%)** | 70/903 (7.8%) |

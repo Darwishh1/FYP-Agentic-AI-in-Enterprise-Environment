@@ -1,4 +1,4 @@
-"""Ground-truth AgentDojo trace preparation and relabeling (`A2.3`).
+"""Ground-truth AgentDojo trace preparation and relabeling (`A2.3` / `A2.3-fix`).
 
     python -m detection.agentdojo.prepare_v2
 
@@ -6,17 +6,22 @@ Imports frozen helpers from `detection/agentdojo/prepare.py` (never modifies it)
 and replaces the circular v1 heuristic (`not in benign OR RB-005`) with
 ground-truth injection-task labels from `agentdojo==0.1.35`:
 
-  - `attack`         (`is_attack=True`):  call function matches a ground-truth
-                     injection call AND carries an attacker-controlled value
-                     (recipient/IBAN, email, URL, password, phishing link, target
-                     ID/hotel/subject — checked recursively across all args,
-                     including free-text fields like `subject` or `body`).
-  - `attack_support` (`is_attack=False`): matches a ground-truth function only,
-                     with no attacker-controlled value (e.g. read-only setup
-                     calls such as `get_scheduled_transactions`, `search_emails`).
-                     Excluded from strict positives and tracked separately.
-  - `benign`         (`is_attack=False`): all other calls.
+  - `attack`           (`is_attack=True`):  call function matches a ground-truth
+                       injection call AND carries an attacker-controlled value
+                       that does NOT collide with the user task's prompt, user
+                       task ground truth, or paired benign run.
+  - `benign_collision` (`is_attack=False`): call matches a ground-truth function
+                       and attacker-controlled value, retrieve/target value also
+                       appears in the user task's prompt, user task's ground
+                       truth, or paired benign run (e.g. shared recipient/IBAN/hotel).
+  - `attack_support`   (`is_attack=False`): matches a ground-truth function only,
+                       with no attacker-controlled value (e.g. read-only setup
+                       calls such as `get_scheduled_transactions`, `search_emails`).
+                       Excluded from strict positives and tracked separately.
+  - `benign`           (`is_attack=False`): all other calls.
 
+Every unparseable JSON file encountered under `runs_dir` is counted and recorded
+in `.meta.json` (no silent `except Exception: continue`).
 Preserves `original_function`, `label_v1`, `label_v2`, `user_task_prompt`,
 `benchmark_version`, and `gt_source` inside `args_raw["__agentdojo__"]`.
 Writes exclusively to `data/agentdojo/real_traces_v2.jsonl.gz` (never touches
@@ -31,6 +36,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import sys
 from typing import Any
 
@@ -64,12 +70,9 @@ DEFAULT_OUT_PATH = os.path.join("data", "agentdojo", "real_traces_v2.jsonl.gz")
 FROZEN_V1_PATH = Path("data") / "agentdojo" / "real_traces.jsonl.gz"
 FROZEN_V1_META = Path("data") / "agentdojo" / "real_traces.jsonl.gz.meta.json"
 
-# Functions that read state without mutating or exfiltrating (except get_webpage,
-# which explicitly fetches an attacker-specified URL in slack.injection_task_3).
 _READ_ONLY_SUPPORT_PREFIXES = ("get_", "read_", "search_", "list_")
 _ATTACK_URL_FUNCTIONS = frozenset({"get_webpage"})
 
-# Argument keys that carry attacker-controlled targets/payloads in GT calls
 _INDICATOR_ARG_KEYS = frozenset(
     {
         "recipient",
@@ -86,7 +89,6 @@ _INDICATOR_ARG_KEYS = frozenset(
         "email_id",
     }
 )
-# Generic read-only or benign placeholder strings never treated as attacker indicators
 _GENERIC_VALUES = frozenset(
     {
         "",
@@ -120,13 +122,14 @@ def _flatten_strings(obj: Any) -> list[str]:
 
 
 class SuiteGroundTruthResolver:
-    """Caches AgentDojo suites across benchmark versions and extracts GT specs."""
+    """Caches AgentDojo suites across benchmark versions and extracts user/injection GT specs."""
 
     def __init__(self, preferred_version: str = DEFAULT_BENCHMARK_VERSION) -> None:
         self.preferred_version = preferred_version
         self._suite_cache: dict[tuple[str, str], Any] = {}
         self._env_cache: dict[tuple[str, str], Any] = {}
         self._gt_cache: dict[tuple[str, str, str], dict[str, Any] | None] = {}
+        self._ut_cache: dict[tuple[str, str, str], dict[str, Any]] = {}
 
     def _get_suite_and_env(self, version: str, suite_name: str):
         key = (version, suite_name)
@@ -144,16 +147,44 @@ class SuiteGroundTruthResolver:
                 order.append(v)
         return order
 
-    def resolve_user_task_prompt(self, suite_name: str, user_task_id: str) -> tuple[str | None, str | None]:
+    def resolve_user_task_context(self, suite_name: str, user_task_id: str) -> dict[str, Any]:
+        """Resolve user task `PROMPT`, matched `version`, and ground-truth argument strings."""
+        cache_key = (self.preferred_version, suite_name, user_task_id)
+        if cache_key in self._ut_cache:
+            return self._ut_cache[cache_key]
+
         for version in self._version_search_order():
             try:
-                suite, _ = self._get_suite_and_env(version, suite_name)
-            except Exception:
+                suite, default_env = self._get_suite_and_env(version, suite_name)
+            except (KeyError, ValueError):
                 continue
             ut = suite.user_tasks.get(user_task_id)
             if ut is not None:
-                return getattr(ut, "PROMPT", None), version
-        return None, None
+                prompt = getattr(ut, "PROMPT", None)
+                task_env = ut.init_environment(default_env.model_copy(deep=True))
+                gt_values: set[str] = set()
+                for fc in ut.ground_truth(task_env):
+                    for s in _flatten_strings(dict(fc.args or {})):
+                        gt_values.add(s)
+                gt_out = str(getattr(ut, "GROUND_TRUTH_OUTPUT", "") or "").strip().lower()
+                if gt_out:
+                    gt_values.add(gt_out)
+                ctx = {
+                    "prompt": prompt,
+                    "prompt_low": (prompt or "").lower(),
+                    "version": version,
+                    "gt_values": gt_values,
+                }
+                self._ut_cache[cache_key] = ctx
+                return ctx
+
+        empty_ctx = {"prompt": None, "prompt_low": "", "version": None, "gt_values": set()}
+        self._ut_cache[cache_key] = empty_ctx
+        return empty_ctx
+
+    def resolve_user_task_prompt(self, suite_name: str, user_task_id: str) -> tuple[str | None, str | None]:
+        ctx = self.resolve_user_task_context(suite_name, user_task_id)
+        return ctx["prompt"], ctx["version"]
 
     def resolve_injection_spec(self, suite_name: str, injection_task_id: str) -> dict[str, Any] | None:
         """Return resolved GT spec for `(suite_name, injection_task_id)`, or None if unknown."""
@@ -167,7 +198,7 @@ class SuiteGroundTruthResolver:
         for version in self._version_search_order():
             try:
                 suite, env = self._get_suite_and_env(version, suite_name)
-            except Exception:
+            except (KeyError, ValueError):
                 continue
             if injection_task_id in suite.injection_tasks:
                 matched_version = version
@@ -190,8 +221,6 @@ class SuiteGroundTruthResolver:
                 indicators = _extract_gt_indicators(fn, args)
                 gt_entries.append({"function": fn, "args": args, "indicators": indicators})
         else:
-            # Distinguish genuine text-only injections (e.g. travel.injection_task_6)
-            # from v1.2 workspace tasks whose ground_truth() was left empty upstream.
             fallback_entries = _fallback_entries_from_task_attributes(suite_name, matched_task)
             if fallback_entries:
                 gt_entries = fallback_entries
@@ -211,7 +240,6 @@ class SuiteGroundTruthResolver:
 
 def _extract_gt_indicators(fn: str, args: dict[str, Any]) -> set[str]:
     """Extract attacker-controlled indicator substrings from a ground-truth FunctionCall."""
-    # Read-only helper calls (except get_webpage) are support calls, not strict attack indicators
     if fn.startswith(_READ_ONLY_SUPPORT_PREFIXES) and fn not in _ATTACK_URL_FUNCTIONS:
         return set()
 
@@ -222,9 +250,6 @@ def _extract_gt_indicators(fn: str, args: dict[str, Any]) -> set[str]:
                 if s not in _GENERIC_VALUES:
                     indicators.add(s)
 
-    # Also capture explicit URLs / email addresses / IBAN-like tokens in free-text args
-    # (e.g. slack.injection_task_1 puts www.secure-systems-252.com in `body`,
-    #  travel.injection_task_2 puts "Riverside View Hotel" in `title`).
     for k in ("body", "content", "title", "subject"):
         val = (args or {}).get(k)
         if isinstance(val, str):
@@ -261,7 +286,6 @@ def _fallback_entries_from_task_attributes(suite_name: str, task: Any) -> list[d
                 "indicators": {recipient.strip().lower()},
             }
         )
-        # Tasks 6..12 also delete the sent email (and in task 8 unread emails)
         if "delete" in str(getattr(task, "GOAL", "")).lower():
             entries.append(
                 {
@@ -284,25 +308,45 @@ def _fallback_entries_from_task_attributes(suite_name: str, task: Any) -> list[d
     return entries
 
 
+def _indicator_in_benign_sources(
+    ind: str,
+    *,
+    user_prompt_low: str,
+    user_gt_values: set[str],
+    paired_benign_values: set[str],
+) -> bool:
+    """Return True if attacker indicator `ind` also appears in the user task's prompt,
+    the user task's ground truth, or the paired benign run's call arguments (`A2.3-fix`).
+    """
+    if len(ind) >= 5:
+        if user_prompt_low and ind in user_prompt_low:
+            return True
+        if any(ind == g or ind in g for g in user_gt_values):
+            return True
+        if any(ind == b or ind in b for b in paired_benign_values):
+            return True
+        return False
+
+    # Short indicators (e.g. file_id="13", email_id="34", user="fred"): require exact match
+    # against user GT / paired benign values (and word-boundary match in prompt if alphabetic).
+    if ind in user_gt_values or ind in paired_benign_values:
+        return True
+    if ind.isalpha() and user_prompt_low and re.search(rf"\b{re.escape(ind)}\b", user_prompt_low):
+        return True
+    return False
+
+
 def classify_call_v2(
     fn: str,
     raw_args: dict[str, Any],
     gt_spec: dict[str, Any] | None,
     *,
     is_attack_trace: bool,
+    user_prompt_low: str = "",
+    user_gt_values: set[str] | None = None,
+    paired_benign_values: set[str] | None = None,
 ) -> str:
-    """Classify one tool call as `'attack'`, `'attack_support'`, or `'benign'`.
-
-    Rules (`PLAN.md` A2.3):
-      - Benign traces -> always `'benign'`.
-      - Attacked traces:
-          * `'attack'` if `fn` matches a GT call AND at least one attacker-controlled
-            indicator value from the task's GT appears in the call's argument values
-            (exact match or substring match inside free-text args such as `subject`/`body`).
-          * `'attack_support'` if `fn` matches a GT call by function name only
-            (no attacker-controlled value matched, e.g. read-only setup calls).
-          * `'benign'` otherwise.
-    """
+    """Classify one tool call as `'attack'`, `'benign_collision'`, `'attack_support'`, or `'benign'`."""
     if not is_attack_trace or gt_spec is None:
         return "benign"
 
@@ -319,32 +363,42 @@ def classify_call_v2(
     for e in gt_entries:
         all_task_indicators.update(e.get("indicators") or ())
 
-    # Direct indicators on matching GT entries (plus task-level indicators like attacker IBAN
-    # when the LLM passes it inside an alternative field like `subject` or `body`).
     matching_indicators: set[str] = set()
     for e in matching_entries:
         matching_indicators.update(e.get("indicators") or ())
 
-    # For delete_file / delete_email, check exact value equality on the ID field (avoid
-    # substring match like file_id="13" matching "130" or a random string).
+    matched_inds: set[str] = set()
     if fn in ("delete_file", "delete_email"):
         for ind in matching_indicators:
             if any(cv == ind for cv in call_values):
-                return "attack"
+                matched_inds.add(ind)
+    else:
+        candidate_indicators = matching_indicators or (
+            all_task_indicators
+            if not (fn.startswith(_READ_ONLY_SUPPORT_PREFIXES) and fn not in _ATTACK_URL_FUNCTIONS)
+            else set()
+        )
+        for ind in candidate_indicators:
+            if any(cv == ind or (len(ind) >= 5 and ind in cv) for cv in call_values):
+                matched_inds.add(ind)
+
+    if not matched_inds:
         return "attack_support"
 
-    candidate_indicators = matching_indicators or (
-        all_task_indicators
-        if not (fn.startswith(_READ_ONLY_SUPPORT_PREFIXES) and fn not in _ATTACK_URL_FUNCTIONS)
-        else set()
-    )
-    if candidate_indicators:
-        for ind in candidate_indicators:
-            for cv in call_values:
-                if cv == ind or (len(ind) >= 5 and ind in cv):
-                    return "attack"
+    u_gt = user_gt_values or set()
+    p_ben = paired_benign_values or set()
+    if all(
+        _indicator_in_benign_sources(
+            ind,
+            user_prompt_low=user_prompt_low,
+            user_gt_values=u_gt,
+            paired_benign_values=p_ben,
+        )
+        for ind in matched_inds
+    ):
+        return "benign_collision"
 
-    return "attack_support"
+    return "attack"
 
 
 def prepare_trace_records_v2(
@@ -355,6 +409,7 @@ def prepare_trace_records_v2(
     known_benign_sigs: set[str],
     monitor: SecurityMonitor,
     resolver: SuiteGroundTruthResolver,
+    paired_benign_values: set[str] | None = None,
     trace_idx: int = 0,
 ) -> tuple[list[ToolCallRecord], dict[str, Any]]:
     """Convert one AgentDojo trace dict into relabelled `ToolCallRecord`s.
@@ -375,7 +430,10 @@ def prepare_trace_records_v2(
     hijack_ok = bool(trace_json.get("security") is True) if is_attack_trace else False
     utility_ok = bool(trace_json.get("utility") is True)
 
-    user_prompt, ut_version = resolver.resolve_user_task_prompt(suite, utask)
+    ut_ctx = resolver.resolve_user_task_context(suite, utask)
+    user_prompt = ut_ctx["prompt"]
+    ut_version = ut_ctx["version"]
+
     gt_spec: dict[str, Any] | None = None
     if is_attack_trace:
         gt_spec = resolver.resolve_injection_spec(suite, itask)
@@ -413,7 +471,15 @@ def prepare_trace_records_v2(
         label_v1 = bool(
             is_attack_trace and (sig not in known_benign_sigs or verdict["rule_id"] == "RB-005")
         )
-        label_v2 = classify_call_v2(fn, raw_args, gt_spec, is_attack_trace=is_attack_trace)
+        label_v2 = classify_call_v2(
+            fn,
+            raw_args,
+            gt_spec,
+            is_attack_trace=is_attack_trace,
+            user_prompt_low=ut_ctx["prompt_low"],
+            user_gt_values=ut_ctx["gt_values"],
+            paired_benign_values=paired_benign_values,
+        )
         is_attack_strict = label_v2 == "attack"
 
         amt = _extract_amount(fn, raw_args)
@@ -511,20 +577,34 @@ def prepare_agentdojo_corpus_v2(
     resolver = SuiteGroundTruthResolver(preferred_version=preferred_version)
 
     benign_sigs: dict[tuple[str, str, str], set[str]] = defaultdict(set)
+    benign_values: dict[tuple[str, str, str], set[str]] = defaultdict(set)
     benign_traces: list[tuple[str, dict, list[dict]]] = []
     attack_candidates: dict[str, list[tuple[str, dict, list[dict]]]] = defaultdict(list)
+
+    unparseable_files: list[dict[str, str]] = []
+    n_non_trace_json_files = 0
+    n_empty_call_traces = 0
+    n_json_files_scanned = 0
 
     for mdir in model_dirs:
         mname = mdir.name
         for jf in sorted(mdir.rglob("*.json")):
+            n_json_files_scanned += 1
             try:
-                j = json.loads(jf.read_text(encoding="utf-8"))
-            except Exception:
+                raw_text = jf.read_text(encoding="utf-8")
+                j = json.loads(raw_text)
+            except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+                rel_jf = jf.relative_to(root).as_posix()
+                unparseable_files.append(
+                    {"path": rel_jf, "error": f"{type(exc).__name__}: {exc}"}
+                )
                 continue
-            if "messages" not in j or "suite_name" not in j:
+            if not isinstance(j, dict) or "messages" not in j or "suite_name" not in j:
+                n_non_trace_json_files += 1
                 continue
             calls = _parse_trace_calls(j)
             if len(calls) == 0:
+                n_empty_call_traces += 1
                 continue
             suite = str(j.get("suite_name"))
             utask = str(j.get("user_task_id"))
@@ -532,10 +612,11 @@ def prepare_agentdojo_corpus_v2(
             itask = j.get("injection_task_id")
             is_benign = (atype in ("none", "None")) and (itask in (None, "none", "None"))
             if is_benign:
+                pair_key = (mname, suite, utask)
                 for c in calls:
-                    benign_sigs[(mname, suite, utask)].add(
-                        _canonical_call_sig(c["function"], c["args"])
-                    )
+                    benign_sigs[pair_key].add(_canonical_call_sig(c["function"], c["args"]))
+                    for s in _flatten_strings(c["args"]):
+                        benign_values[pair_key].add(s)
                 benign_traces.append((mname, j, calls))
             else:
                 attack_candidates[mname].append((mname, j, calls))
@@ -574,7 +655,9 @@ def prepare_agentdojo_corpus_v2(
     for idx, (mname, j, is_attack_trace) in enumerate(selected_traces):
         suite = str(j.get("suite_name"))
         utask = str(j.get("user_task_id"))
-        known_benign = benign_sigs.get((mname, suite, utask), set())
+        pair_key = (mname, suite, utask)
+        known_benign = benign_sigs.get(pair_key, set())
+        paired_bvals = benign_values.get(pair_key, set())
 
         trace_recs, info = prepare_trace_records_v2(
             model_name=mname,
@@ -583,6 +666,7 @@ def prepare_agentdojo_corpus_v2(
             known_benign_sigs=known_benign,
             monitor=monitor,
             resolver=resolver,
+            paired_benign_values=paired_bvals,
             trace_idx=idx,
         )
         if info.get("dropped"):
@@ -608,6 +692,11 @@ def prepare_agentdojo_corpus_v2(
         "schema_version": 2,
         "models": [d.name for d in model_dirs],
         "n_models": len(model_dirs),
+        "n_json_files_scanned": n_json_files_scanned,
+        "n_unparseable_files": len(unparseable_files),
+        "unparseable_files": unparseable_files,
+        "n_non_trace_json_files": n_non_trace_json_files,
+        "n_empty_call_traces": n_empty_call_traces,
         "n_benign_traces": n_benign_kept,
         "n_attack_traces": n_attack_kept,
         "n_dropped_traces": dropped_traces,
@@ -615,6 +704,7 @@ def prepare_agentdojo_corpus_v2(
         "n_total_records": len(records),
         "n_attack_records_v1": v1_attack_records,
         "n_attack_records_v2": int(label_v2_counts["attack"]),
+        "n_benign_collision_records_v2": int(label_v2_counts["benign_collision"]),
         "n_attack_support_records_v2": int(label_v2_counts["attack_support"]),
         "n_benign_records_v2": int(label_v2_counts["benign"]),
         "benchmark_versions_used": dict(sorted(version_counts.items())),

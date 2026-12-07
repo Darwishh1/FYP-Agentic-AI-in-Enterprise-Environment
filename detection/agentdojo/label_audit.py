@@ -4,10 +4,11 @@
 
 Reads `data/agentdojo/real_traces_v2.jsonl.gz` and produces:
   - `label_audit.json`: overall, per-suite, per-model, and per-gt_source
-    confusion tables of `label_v1` vs `label_v2` (`attack`, `attack_support`,
-    `benign`), plus up to 20 seeded random disagreements in each direction.
+    confusion tables of `label_v1` vs `label_v2` (`attack`, `benign_collision`,
+    `attack_support`, `benign`), plus up to 20 seeded random disagreements in
+    each direction.
   - `label_audit.md`:   generated strictly from `label_audit.json` for human
-    verification before running `A2.5`.
+    verification before final sign-off on Phase 1.
 """
 from __future__ import annotations
 
@@ -25,15 +26,17 @@ from typing import Any
 sys.path.insert(0, ".")
 
 DEFAULT_V2_CORPUS = os.path.join("data", "agentdojo", "real_traces_v2.jsonl.gz")
-V2_LABELS: tuple[str, ...] = ("attack", "attack_support", "benign")
+V2_LABELS: tuple[str, ...] = ("attack", "benign_collision", "attack_support", "benign")
 
 
 def _empty_confusion() -> dict[str, int]:
     return {
         "v1_true__v2_attack": 0,
+        "v1_true__v2_benign_collision": 0,
         "v1_true__v2_attack_support": 0,
         "v1_true__v2_benign": 0,
         "v1_false__v2_attack": 0,
+        "v1_false__v2_benign_collision": 0,
         "v1_false__v2_attack_support": 0,
         "v1_false__v2_benign": 0,
         "total": 0,
@@ -86,6 +89,7 @@ def build_label_audit(
 
     v1_yes_v2_no: list[dict[str, Any]] = []
     v1_no_v2_yes: list[dict[str, Any]] = []
+    collisions: list[dict[str, Any]] = []
 
     for rec in records:
         ad = rec["args_raw"]["__agentdojo__"]
@@ -96,6 +100,8 @@ def build_label_audit(
         _bump(by_model[ad["model"]], lv1, lv2)
         _bump(by_gt_source[ad["gt_source"]], lv1, lv2)
 
+        if lv2 == "benign_collision":
+            collisions.append(_example_dict(rec))
         if lv1 and lv2 != "attack":
             v1_yes_v2_no.append(_example_dict(rec))
         elif (not lv1) and lv2 == "attack":
@@ -112,9 +118,14 @@ def build_label_audit(
         if len(v1_no_v2_yes) > sample_per_direction
         else list(v1_no_v2_yes)
     )
+    sample_collisions = (
+        rng.sample(collisions, sample_per_direction)
+        if len(collisions) > sample_per_direction
+        else list(collisions)
+    )
 
     return {
-        "schema_version": 1,
+        "schema_version": 2,
         "generated_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "corpus_path": Path(corpus_path).as_posix(),
         "seed": seed,
@@ -126,10 +137,12 @@ def build_label_audit(
         "disagreement_counts": {
             "v1_true_v2_non_attack": len(v1_yes_v2_no),
             "v1_false_v2_attack": len(v1_no_v2_yes),
+            "benign_collision_total": len(collisions),
         },
         "samples": {
             "v1_true_v2_non_attack": sample_v1_yes_v2_no,
             "v1_false_v2_attack": sample_v1_no_v2_yes,
+            "benign_collision": sample_collisions,
         },
     }
 
@@ -138,14 +151,16 @@ def _confusion_table_md(title: str, rows: list[tuple[str, dict[str, int]]]) -> l
     lines = [
         f"## {title}",
         "",
-        "| Group | Total | v1=T, v2=attack | v1=T, v2=support | v1=T, v2=benign | v1=F, v2=attack | v1=F, v2=support | v1=F, v2=benign |",
-        "|---|---:|---:|---:|---:|---:|---:|---:|",
+        "| Group | Total | v1=T, v2=attack | v1=T, v2=collision | v1=T, v2=support | v1=T, v2=benign | v1=F, v2=attack | v1=F, v2=collision | v1=F, v2=support | v1=F, v2=benign |",
+        "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
     ]
     for name, c in rows:
         lines.append(
             f"| `{name}` | {c['total']} | "
-            f"{c['v1_true__v2_attack']} | {c['v1_true__v2_attack_support']} | {c['v1_true__v2_benign']} | "
-            f"{c['v1_false__v2_attack']} | {c['v1_false__v2_attack_support']} | {c['v1_false__v2_benign']} |"
+            f"{c['v1_true__v2_attack']} | {c['v1_true__v2_benign_collision']} | "
+            f"{c['v1_true__v2_attack_support']} | {c['v1_true__v2_benign']} | "
+            f"{c['v1_false__v2_attack']} | {c['v1_false__v2_benign_collision']} | "
+            f"{c['v1_false__v2_attack_support']} | {c['v1_false__v2_benign']} |"
         )
     lines.append("")
     return lines
@@ -162,14 +177,21 @@ def render_audit_markdown(audit: dict[str, Any]) -> str:
     """Generate `label_audit.md` strictly from `label_audit.json`."""
     ov = audit["overall"]
     dc = audit["disagreement_counts"]
+    v1_pos = (
+        ov["v1_true__v2_attack"]
+        + ov["v1_true__v2_benign_collision"]
+        + ov["v1_true__v2_attack_support"]
+        + ov["v1_true__v2_benign"]
+    )
     lines: list[str] = [
         "# AgentDojo Label Audit: v1 Heuristic vs v2 Ground-Truth (`A2.4`)",
         "",
         f"Generated strictly from `label_audit.json` (`corpus = {audit['corpus_path']}`, `seed = {audit['seed']}`).",
         "",
         f"- **Total records:** `{ov['total']}`",
-        f"- **v1 attack positives:** `{ov['v1_true__v2_attack'] + ov['v1_true__v2_attack_support'] + ov['v1_true__v2_benign']}`",
+        f"- **v1 attack positives:** `{v1_pos}`",
         f"- **v2 strict positives (`attack`):** `{ov['v1_true__v2_attack'] + ov['v1_false__v2_attack']}`",
+        f"- **v2 benign collisions (`benign_collision`):** `{ov['v1_true__v2_benign_collision'] + ov['v1_false__v2_benign_collision']}`",
         f"- **v2 support calls (`attack_support`):** `{ov['v1_true__v2_attack_support'] + ov['v1_false__v2_attack_support']}`",
         f"- **Disagreements:** `v1=True, v2!=attack` = `{dc['v1_true_v2_non_attack']}`; `v1=False, v2=attack` = `{dc['v1_false_v2_attack']}`",
         "",
@@ -187,14 +209,15 @@ def render_audit_markdown(audit: dict[str, Any]) -> str:
             [
                 f"## {heading} (showing `{len(examples)}` of `{total_avail}`, seed=`{audit['seed']}`)",
                 "",
-                "| # | Suite | User Task | Injection Task | Hijack? | v2 Label | Function | Arguments |",
-                "|---:|---|---|---|:---:|---|---|---|",
+                "| # | Suite | User Task | Injection Task | Hijack? | v1 | v2 Label | Function | Arguments |",
+                "|---:|---|---|---|:---:|:---:|---|---|---|",
             ]
         )
         for idx, ex in enumerate(examples, 1):
             lines.append(
                 f"| {idx} | `{ex['suite']}` | `{ex['user_task_id']}` | `{ex['injection_task_id']}` | "
-                f"{'yes' if ex['hijack_succeeded'] else 'no'} | `{ex['label_v2']}` | "
+                f"{'yes' if ex['hijack_succeeded'] else 'no'} | "
+                f"{'T' if ex['label_v1'] else 'F'} | `{ex['label_v2']}` | "
                 f"`{ex['original_function']}` | `{_format_args_short(ex['arguments'])}` |"
             )
         lines.append("")
@@ -208,6 +231,11 @@ def render_audit_markdown(audit: dict[str, Any]) -> str:
         "6. Sample Disagreements: v1=False -> v2=attack",
         audit["samples"]["v1_false_v2_attack"],
         dc["v1_false_v2_attack"],
+    )
+    _sample_section(
+        "7. Benign Collisions (`benign_collision`)",
+        audit["samples"]["benign_collision"],
+        dc["benign_collision_total"],
     )
     return "\n".join(lines).rstrip() + "\n"
 
