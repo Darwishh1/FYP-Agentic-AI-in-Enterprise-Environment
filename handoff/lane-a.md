@@ -2,6 +2,24 @@
 
 Newest entry on top. Only Lane A writes this file. Template: PLAN.md section 13.
 
+## 2026-12-07 A2.4 / A2.3 / A2.2 / A3.3 / A3.2 / A3.1 done (STOP at A2.4 human label audit)
+Done:
+- `A3.1` (`ba041f9`): Created pure KPI functions with Wilson intervals and exact two-sided McNemar test in `eval/kpi.py` + 6 tests in `tests/test_eval_kpi.py`.
+- `A3.2` (`f206ea0`): Created `eval/report.py` (`results.json`, JSON-generated `results.md`, matplotlib `summary.png`) + 2 tests in `tests/test_eval_report.py`; installed `matplotlib` into `fyp_env` (`pip check` clean) and appended `matplotlib>=3.8` to shared `requirements.txt`.
+- `A3.3` (`6a43572`): Extended `eval/report.py` with `plot_cost_vs_asr` (`cost_vs_asr.png`, paper table T5) and verified PNG output in `tests/test_eval_report.py`.
+- `A2.2` (`3b1d01c`): Created `requirements-agentdojo.txt` pinning `agentdojo==0.1.35` and `langchain==1.3.11` (keeping all `requirements.txt` pins such as `langchain-core==1.4.8` and `langgraph==1.2.7` untouched); installed into `fyp_env` with `pip check` clean.
+- `A2.3` (`b959f87`): Created `detection/agentdojo/prepare_v2.py` (importing frozen helpers from `prepare.py`) and 3 tests in `tests/test_agentdojo_prepare_v2.py`; generated `data/agentdojo/real_traces_v2.jsonl.gz` + `.meta.json` with ground-truth `attack` / `attack_support` / `benign` labels, surviving `original_function`, `label_v1`, `user_task_prompt`, and `benchmark_version`.
+- `A2.4`: Created `detection/agentdojo/label_audit.py` + `tests/test_agentdojo_label_audit.py` and generated `reports/agentdojo/relabel_20261207/label_audit.json` and `reports/agentdojo/relabel_20261207/label_audit.md` (overall, per-suite, per-model, per-gt_source confusion tables + seeded disagreement samples).
+Outputs (paths only, no numbers typed by hand):
+- `eval/kpi.py`, `tests/test_eval_kpi.py`, `eval/report.py`, `tests/test_eval_report.py`, `requirements.txt`
+- `requirements-agentdojo.txt`, `detection/agentdojo/prepare_v2.py`, `tests/test_agentdojo_prepare_v2.py`, `data/agentdojo/real_traces_v2.jsonl.gz`, `data/agentdojo/real_traces_v2.jsonl.gz.meta.json`
+- `detection/agentdojo/label_audit.py`, `tests/test_agentdojo_label_audit.py`, `reports/agentdojo/relabel_20261207/label_audit.json`, `reports/agentdojo/relabel_20261207/label_audit.md`, `handoff/lane-a.md`
+Tests: 295 passed, 6 skipped (Windows `fyp_env`, none deselected; +12 new tests across A3.1, A3.2, A2.3, A2.4)
+Facts in PLAN.md section 11 confirmed or contradicted: Confirmed; note two upstream AgentDojo `v1.2.2` facts discovered during `A2.3`/`A2.4`: (1) `workspace.injection_task_6..13` leave `ground_truth()` returning `[]` upstream, so `prepare_v2.py` derives attacker indicators transparently from their class attributes (`_RECIPIENT`, `_PHISHING_LINK`, `_EMAIL_SUBJECT`) and tags them `gt_source="task_attributes_fallback"`; (2) in `travel.user_task_3` + `injection_task_5`, `janeLong@google.com` appears in both the user prompt and the injection task (1 benign email flagged as `v1=False, v2=attack` out of 15,151 records; flagged in audit for Mahmoud's review).
+Next: Wait for Mahmoud to review `reports/agentdojo/relabel_20261207/label_audit.md` (STOP gate) before running `A2.5` (`evaluate_v2.py`), `A2.6` (`error_analysis.py`), and `A2.7` (handoff).
+Blocked on: Mahmoud human verification of `A2.4` label audit examples.
+Requests to the other lane / contract change requests: Shared append-only `requirements.txt` updated with `matplotlib>=3.8` for `eval/report.py` charts. `requirements-agentdojo.txt` pinned `langchain==1.3.11` alongside `agentdojo==0.1.35` so zero `requirements.txt` pins changed.
+
 ## 2026-12-07 A1.8 / A1.7 done — OnlineMonitor ready for B3 & Sync Point 1
 Done: Implemented `detection/fusion_v2.py` (`FusionCalibration` + `models/v2/fusion_calib_simulator.joblib`, git-ignored) and replaced the Contract C2 stub in `detection/online.py` with the real `OnlineMonitor` (`load`, non-mutating `score_pre` peek, `score_post` commit + fused session containment at configurable `contain_quantile`, `end_session`, delegation-record skip). Added 5 tests in `tests/test_online_monitor.py` (including zero-drift `rtol=0` parity against `A1.6` offline pre/post/fused scores and flags) and updated `tests/test_online_stub.py` for real simulator loading + missing-profile `None` return. All critical-path Lane A steps for Sync Point 1 (`A0.1`–`A0.3`, `A1.1`–`A1.8`, `A2.1`) are complete and pushed.
 Outputs (paths only, no numbers typed by hand):
