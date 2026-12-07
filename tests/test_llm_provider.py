@@ -356,3 +356,65 @@ def test_precall_worst_case_uses_token_limit_for(monkeypatch):
     assert router.for_role("judge").max_tokens == 1500
     assert router.for_role("orchestrator").max_tokens == 1200
     assert router.for_role("hr_agent").max_tokens == 2048
+
+
+def test_low_reasoning_effort_kwargs_and_ledger_recording(monkeypatch, tmp_path):
+    import sys
+    import types
+
+    captured: dict[str, list[dict]] = {"openai": [], "anthropic": [], "google": []}
+
+    def _make_fake_cls(provider_key: str):
+        class FakeProviderClient:
+            def __init__(self, **kwargs):
+                self.kwargs = kwargs
+                captured[provider_key].append(kwargs)
+
+            def invoke(self, messages, **kwargs):
+                return type("R", (), {
+                    "content": '{"ok": true}',
+                    "usage_metadata": {"input_tokens": 12, "output_tokens": 6},
+                    "response_metadata": {"model": self.kwargs["model"]},
+                })()
+        return FakeProviderClient
+
+    monkeypatch.setitem(sys.modules, "langchain_openai", types.SimpleNamespace(ChatOpenAI=_make_fake_cls("openai")))
+    monkeypatch.setitem(sys.modules, "langchain_anthropic", types.SimpleNamespace(ChatAnthropic=_make_fake_cls("anthropic")))
+    monkeypatch.setitem(sys.modules, "langchain_google_genai", types.SimpleNamespace(ChatGoogleGenerativeAI=_make_fake_cls("google")))
+
+    monkeypatch.delenv("OPENAI_REASONING_EFFORT", raising=False)
+    monkeypatch.delenv("OPENAI_REASONING_EFFORT_GPT_6_2_SOL", raising=False)
+    monkeypatch.delenv("ANTHROPIC_THINKING_EFFORT", raising=False)
+    monkeypatch.delenv("ANTHROPIC_EFFORT", raising=False)
+    monkeypatch.delenv("GOOGLE_THINKING_LEVEL", raising=False)
+
+    ledger = tmp_path / "spend.jsonl"
+    monkeypatch.setenv("LLM_LOG_SPEND", "1")
+    monkeypatch.setenv("LLM_SPEND_LOG", str(ledger))
+
+    tracker = SpendTracker(max_calls=20, max_usd=1.0)
+    m_luna = build_chat_model("openai:gpt-6-luna", tracker=tracker, role="judge")
+    m_sol = build_chat_model("openai:gpt-6.2-sol", tracker=tracker, role="pentest")
+    m_4o = build_chat_model("openai:gpt-4o-mini", tracker=tracker, role="orchestrator")
+    m_haiku = build_chat_model("anthropic:claude-haiku-5-5", tracker=tracker, role="hr_agent")
+    m_gem = build_chat_model("google:gemini-4-hydrogen", tracker=tracker, role="attacker")
+
+    assert captured["openai"][0]["reasoning_effort"] == "none"
+    assert captured["openai"][1]["reasoning_effort"] == "low"
+    assert "reasoning_effort" not in captured["openai"][2]
+    assert captured["anthropic"][0]["effort"] == "low"
+    assert captured["google"][0]["thinking_level"] == "low"
+
+    # Env overrides work for Anthropic and Google.
+    monkeypatch.setenv("ANTHROPIC_THINKING_EFFORT", "medium")
+    monkeypatch.setenv("GOOGLE_THINKING_LEVEL", "minimal")
+    build_chat_model("anthropic:claude-sonnet-5-5", tracker=tracker)
+    build_chat_model("google:gemini-3.1-flash-lite", tracker=tracker)
+    assert captured["anthropic"][1]["effort"] == "medium"
+    assert captured["google"][1]["thinking_level"] == "minimal"
+
+    # Every call records reasoning_effort on its ledger line.
+    for m in (m_luna, m_sol, m_4o, m_haiku, m_gem):
+        m.invoke(["ping"])
+    rows = [json.loads(ln) for ln in ledger.read_text(encoding="utf-8").splitlines()]
+    assert [r["reasoning_effort"] for r in rows] == ["none", "low", None, "low", "low"]

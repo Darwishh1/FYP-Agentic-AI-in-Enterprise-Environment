@@ -134,6 +134,21 @@ def is_anthropic_adaptive(model_name: str) -> bool:
     return (model_name or "").lower().startswith(ANTHROPIC_ADAPTIVE_PREFIXES)
 
 
+def anthropic_effort_for(model_name: str) -> str:
+    """Return adaptive-thinking effort for Claude 5+ models (default 'low')."""
+    effort = os.getenv("ANTHROPIC_THINKING_EFFORT") or os.getenv("ANTHROPIC_EFFORT")
+    return (effort or "low").strip()
+
+
+def is_google_thinking(model_name: str) -> bool:
+    return bool(re.match(r"gemini-(3|4)", (model_name or "").lower()))
+
+
+def google_thinking_level_for(model_name: str) -> str:
+    """Return thinking level for Gemini 3+/4 models (default 'low')."""
+    return (os.getenv("GOOGLE_THINKING_LEVEL") or "low").strip()
+
+
 class BudgetExceededError(RuntimeError):
     """Raised before sending an API request when a call or USD cap is reached."""
 
@@ -361,7 +376,8 @@ class SpendTracker:
                 fh.write(json.dumps(entry) + "\n")
 
     def record(self, model_name: str, usage: dict[str, Any] | None, *,
-               role: str | None = None, provider: str | None = None) -> float:
+               role: str | None = None, provider: str | None = None,
+               reasoning_effort: str | None = None) -> float:
         in_tok = int((usage or {}).get("input_tokens", 0) or 0)
         out_tok = int((usage or {}).get("output_tokens", 0) or 0)
         cost = estimate_cost_usd(model_name, in_tok, out_tok)
@@ -393,6 +409,7 @@ class SpendTracker:
                 "model": model_name,
                 "provider": provider,
                 "role": role,
+                "reasoning_effort": reasoning_effort,
                 "input_tokens": in_tok,
                 "output_tokens": out_tok,
                 "cost_usd": round(cost, 6),
@@ -403,6 +420,7 @@ class SpendTracker:
                 fh.write(json.dumps(entry) + "\n")
         self._notify({
             "type": "llm", "role": role, "model": model_name, "provider": provider,
+            "reasoning_effort": reasoning_effort,
             "input_tokens": in_tok, "output_tokens": out_tok, "cost_usd": round(cost, 6),
             "run_usd": round(self.estimated_usd, 6), "run_calls": self.calls,
             "role_usd": (self.by_role.get(role, {}) or {}).get("estimated_usd") if role else None,
@@ -540,7 +558,8 @@ class BudgetedChatModel:
     """Thin wrapper around a LangChain chat model enforcing SpendTracker limits."""
 
     def __init__(self, client: Any, *, provider: str, model_name: str, tracker: SpendTracker,
-                 max_tokens: int = 0, role: str | None = None):
+                 max_tokens: int = 0, role: str | None = None,
+                 reasoning_effort: str | None = None):
         self.client = client
         self.provider = provider
         self.model_name = model_name
@@ -549,6 +568,8 @@ class BudgetedChatModel:
         self.role = role
         #: Output ceiling used for the pre-call worst-case estimate (0 disables it).
         self.max_tokens = max_tokens
+        #: Reasoning effort / thinking level applied to this client (recorded in ledger).
+        self.reasoning_effort = reasoning_effort
 
     @staticmethod
     def _approx_input_tokens(messages: Any) -> int:
@@ -580,7 +601,10 @@ class BudgetedChatModel:
         usage = getattr(response, "usage_metadata", None)
         meta = getattr(response, "response_metadata", None) or {}
         actual_model = meta.get("model_name") or meta.get("model") or self.model_name
-        self.tracker.record(str(actual_model), usage, role=self.role, provider=self.provider)
+        self.tracker.record(
+            str(actual_model), usage, role=self.role, provider=self.provider,
+            reasoning_effort=self.reasoning_effort,
+        )
         return response
 
 
@@ -597,6 +621,7 @@ def build_chat_model(
     """Instantiate an OpenAI, Anthropic, or Google chat model with strict caps."""
     provider, model_name = parse_model_spec(spec)
     active_tracker = DEFAULT_TRACKER if tracker is None else tracker
+    reasoning_effort: str | None = None
 
     if provider == "openai":
         from langchain_openai import ChatOpenAI
@@ -606,8 +631,9 @@ def build_chat_model(
             # Reasoning models reject temperature != 1 unless effort is 'none', and
             # Chat Completions function calling needs effort 'none' on gpt-6-luna.
             # 'none' also means no hidden reasoning tokens eating max_tokens.
-            kwargs["reasoning_effort"] = openai_effort_for(model_name)
-            if kwargs["reasoning_effort"] != "none":
+            reasoning_effort = openai_effort_for(model_name)
+            kwargs["reasoning_effort"] = reasoning_effort
+            if reasoning_effort != "none":
                 # Hidden reasoning is billed as output and counts against max_tokens.
                 max_tokens = max(max_tokens, ADAPTIVE_MIN_MAX_TOKENS)
         else:
@@ -627,7 +653,8 @@ def build_chat_model(
             # Adaptive thinking (default effort 'medium') is billed as output and is
             # incompatible with a pinned temperature. Keep it low and leave room for
             # the JSON answer after the thinking block.
-            kwargs["effort"] = os.getenv("ANTHROPIC_EFFORT", "low")
+            reasoning_effort = anthropic_effort_for(model_name)
+            kwargs["effort"] = reasoning_effort
             max_tokens = max(max_tokens, ADAPTIVE_MIN_MAX_TOKENS)
         else:
             kwargs["temperature"] = temperature
@@ -642,10 +669,11 @@ def build_chat_model(
         from langchain_google_genai import ChatGoogleGenerativeAI
 
         kwargs = {}
-        if re.match(r"gemini-(3|4)", model_name):
+        if is_google_thinking(model_name):
             # Gemini 3+/4 think by default; thinking is billed as output and counts
             # against max_output_tokens. Keep it low and leave room for the answer.
-            kwargs["thinking_level"] = os.getenv("GOOGLE_THINKING_LEVEL", "low")
+            reasoning_effort = google_thinking_level_for(model_name)
+            kwargs["thinking_level"] = reasoning_effort
             max_tokens = max(max_tokens, ADAPTIVE_MIN_MAX_TOKENS)
         client = ChatGoogleGenerativeAI(
             model=model_name,
@@ -660,7 +688,7 @@ def build_chat_model(
 
     return BudgetedChatModel(
         client, provider=provider, model_name=model_name, tracker=active_tracker,
-        max_tokens=max_tokens, role=role,
+        max_tokens=max_tokens, role=role, reasoning_effort=reasoning_effort,
     )
 
 
@@ -721,6 +749,7 @@ class RoleModelRouter:
             self._cache[role] = BudgetedChatModel(
                 shared.client, provider=shared.provider, model_name=shared.model_name,
                 tracker=self.tracker, max_tokens=shared.max_tokens, role=role,
+                reasoning_effort=shared.reasoning_effort,
             )
         return self._cache[role]
 
