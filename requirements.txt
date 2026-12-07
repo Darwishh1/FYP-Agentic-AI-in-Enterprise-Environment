@@ -99,3 +99,6 @@ zstandard==0.25.0
 psycopg[binary]>=3.2
 pypdf>=5.0
 python-docx>=1.1
+
+# Evaluation charts (eval/report.py, A3.2)
+matplotlib>=3.8
