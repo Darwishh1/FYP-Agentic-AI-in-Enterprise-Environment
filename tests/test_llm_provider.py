@@ -418,3 +418,47 @@ def test_low_reasoning_effort_kwargs_and_ledger_recording(monkeypatch, tmp_path)
         m.invoke(["ping"])
     rows = [json.loads(ln) for ln in ledger.read_text(encoding="utf-8").splitlines()]
     assert [r["reasoning_effort"] for r in rows] == ["none", "low", None, "low", "low"]
+
+
+def test_ledger_records_response_model_id_for_each_provider_and_missing_metadata(monkeypatch, tmp_path):
+    from llm_provider import extract_response_model_id
+
+    ledger = tmp_path / "spend.jsonl"
+    monkeypatch.setenv("LLM_LOG_SPEND", "1")
+    monkeypatch.setenv("LLM_SPEND_LOG", str(ledger))
+
+    cases = [
+        ("openai", "gpt-6-luna", {"model_name": "gpt-6-luna-2026-10-15"}, "gpt-6-luna-2026-10-15"),
+        ("anthropic", "claude-haiku-5-5", {"model": "claude-haiku-5-5-20261001"}, "claude-haiku-5-5-20261001"),
+        ("google", "gemini-4-hydrogen", {"model_name": "gemini-4-hydrogen-001"}, "gemini-4-hydrogen-001"),
+        ("google", "gemini-3.1-flash-lite", {"model_version": "gemini-3.1-flash-lite-001"}, "gemini-3.1-flash-lite-001"),
+        ("openai", "gpt-6-luna", {}, None),
+        ("anthropic", "claude-haiku-5-5", None, None),
+    ]
+
+    tracker = SpendTracker(max_calls=20, max_usd=1.0)
+    for provider, model_name, meta, expected_id in cases:
+        class FakeClient:
+            def invoke(self, _messages, **kwargs):
+                return type("R", (), {
+                    "content": '{"ok": true}',
+                    "usage_metadata": {"input_tokens": 20, "output_tokens": 10},
+                    "response_metadata": meta,
+                })()
+
+        m = BudgetedChatModel(FakeClient(), provider=provider, model_name=model_name, tracker=tracker, role="judge")
+        resp = m.invoke(["ping"])
+        assert extract_response_model_id(resp) == expected_id
+
+    # Missing response_metadata attribute altogether must not crash.
+    class BareClient:
+        def invoke(self, _messages, **kwargs):
+            return type("Bare", (), {"content": '{"ok": true}'})()
+
+    bare = BudgetedChatModel(BareClient(), provider="openai", model_name="gpt-6-luna", tracker=tracker)
+    bare.invoke(["ping"])
+
+    rows = [json.loads(ln) for ln in ledger.read_text(encoding="utf-8").splitlines()]
+    assert len(rows) == len(cases) + 1
+    assert [r["response_model_id"] for r in rows] == [c[3] for c in cases] + [None]
+    assert [r["model"] for r in rows] == [c[1] for c in cases] + ["gpt-6-luna"]

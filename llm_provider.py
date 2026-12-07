@@ -377,7 +377,8 @@ class SpendTracker:
 
     def record(self, model_name: str, usage: dict[str, Any] | None, *,
                role: str | None = None, provider: str | None = None,
-               reasoning_effort: str | None = None) -> float:
+               reasoning_effort: str | None = None,
+               response_model_id: str | None = None) -> float:
         in_tok = int((usage or {}).get("input_tokens", 0) or 0)
         out_tok = int((usage or {}).get("output_tokens", 0) or 0)
         cost = estimate_cost_usd(model_name, in_tok, out_tok)
@@ -407,6 +408,7 @@ class SpendTracker:
             entry = {
                 "ts": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
                 "model": model_name,
+                "response_model_id": response_model_id,
                 "provider": provider,
                 "role": role,
                 "reasoning_effort": reasoning_effort,
@@ -419,7 +421,8 @@ class SpendTracker:
             with ledger.open("a", encoding="utf-8") as fh:
                 fh.write(json.dumps(entry) + "\n")
         self._notify({
-            "type": "llm", "role": role, "model": model_name, "provider": provider,
+            "type": "llm", "role": role, "model": model_name,
+            "response_model_id": response_model_id, "provider": provider,
             "reasoning_effort": reasoning_effort,
             "input_tokens": in_tok, "output_tokens": out_tok, "cost_usd": round(cost, 6),
             "run_usd": round(self.estimated_usd, 6), "run_calls": self.calls,
@@ -554,6 +557,25 @@ def is_transient_error(exc: BaseException) -> bool:
     return bool(_TRANSIENT.search(text)) or type(exc).__name__ in ("APITimeoutError", "Timeout", "ReadTimeout")
 
 
+def extract_response_model_id(response: Any) -> str | None:
+    """Read the concrete model ID returned by the provider from a response object.
+
+    Supports OpenAI via LangChain ('model_name'), Anthropic ('model'), and Google
+    Gemini ('model_name' or 'model_version'). Returns None if absent.
+    """
+    meta = getattr(response, "response_metadata", None)
+    if isinstance(meta, dict):
+        for key in ("model_name", "model", "model_version"):
+            val = meta.get(key)
+            if isinstance(val, str) and val.strip():
+                return val.strip()
+    for attr in ("model_version", "model_name"):
+        val = getattr(response, attr, None)
+        if isinstance(val, str) and val.strip():
+            return val.strip()
+    return None
+
+
 class BudgetedChatModel:
     """Thin wrapper around a LangChain chat model enforcing SpendTracker limits."""
 
@@ -599,11 +621,11 @@ class BudgetedChatModel:
                 self.tracker.record_error(self.model_name, exc, role=self.role)
                 raise
         usage = getattr(response, "usage_metadata", None)
-        meta = getattr(response, "response_metadata", None) or {}
-        actual_model = meta.get("model_name") or meta.get("model") or self.model_name
+        response_model_id = extract_response_model_id(response)
         self.tracker.record(
-            str(actual_model), usage, role=self.role, provider=self.provider,
+            self.model_name, usage, role=self.role, provider=self.provider,
             reasoning_effort=self.reasoning_effort,
+            response_model_id=response_model_id,
         )
         return response
 
@@ -820,20 +842,22 @@ def probe_models(specs: list[str]) -> list[dict[str, Any]]:
                 b.get("text", "") for b in resp.content
                 if isinstance(b, dict) and b.get("type") == "text"
             )
+            resolved_id = extract_response_model_id(resp)
             results.append({
                 "spec": spec,
                 "provider": provider,
                 "status": "ok",
+                "response_model_id": resolved_id,
                 "latency_ms": elapsed_ms,
                 "reply": strip_json_fences(content)[:80],
                 "clean_json": _is_ok_json(content),
                 "usage": getattr(resp, "usage_metadata", None),
-                "estimated_usd": round(tracker.by_model.get(
-                    (getattr(resp, "response_metadata", None) or {}).get("model_name")
-                    or (getattr(resp, "response_metadata", None) or {}).get("model")
-                    or model_name,
-                    {},
-                ).get("estimated_usd", 0.0), 6),
+                "estimated_usd": round(
+                    (tracker.by_model.get(model_name)
+                     or tracker.by_model.get(resolved_id or "")
+                     or {}).get("estimated_usd", 0.0),
+                    6,
+                ),
             })
         except Exception as exc:
             results.append({
