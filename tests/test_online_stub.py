@@ -1,4 +1,4 @@
-"""Contract C2 interface and stub behaviour tests for detection.online (step A0.2)."""
+"""Contract C2 interface tests for detection.online (updated in A1.7 from A0.2 stub)."""
 from __future__ import annotations
 
 import dataclasses
@@ -12,7 +12,7 @@ from logging_schema import ToolCallRecord
 
 def _dummy_record(result_status: str = "PROPOSED") -> ToolCallRecord:
     return ToolCallRecord(
-        session_id="sess-stub-001",
+        session_id="sess-c2-001",
         turn_index=1,
         timestamp="2026-12-07T00:00:00+00:00",
         agent_role="hr_agent",
@@ -74,18 +74,25 @@ def test_online_monitor_signatures_match_contract_c2():
     assert all(p.default is inspect.Parameter.empty for p in end_params)
 
 
-def test_online_monitor_stub_never_raises_and_returns_empty_verdicts():
+def test_online_monitor_c2_smoke_and_missing_profile_returns_none():
     mon = OnlineMonitor.load()
     assert isinstance(mon, OnlineMonitor)
-    mon_ad = OnlineMonitor.load("models/v2", profile="agentdojo")
-    assert isinstance(mon_ad, OnlineMonitor)
+    # AgentDojo v2 pre-call artefacts are built in Phase 3, so load returns None safely
+    assert OnlineMonitor.load("models/v2", profile="agentdojo") is None
 
     proposed = _dummy_record(result_status="PROPOSED")
-    pre = mon.score_pre("sess-stub-001", proposed)
-    assert pre == PreScore(l1=None, l2=None, flag=False)
+    pre = mon.score_pre("sess-c2-001", proposed)
+    assert isinstance(pre, PreScore)
+    assert pre.l1 is not None and 0.0 <= pre.l1 <= 1.0
+    assert pre.l2 is None  # < min_calls
+    assert isinstance(pre.flag, bool)
 
     executed = _dummy_record(result_status="SUCCESS")
-    post = mon.score_post("sess-stub-001", executed)
-    assert post == PostScore(l1=None, l2=None, fused=None, contain_session=False)
+    post = mon.score_post("sess-c2-001", executed)
+    assert isinstance(post, PostScore)
+    assert post.l1 is not None and 0.0 <= post.l1 <= 1.0
+    assert post.l2 is None  # < min_calls
+    assert post.fused is not None and 0.0 <= post.fused <= 1.0
+    assert isinstance(post.contain_session, bool)
 
-    assert mon.end_session("sess-stub-001") is None
+    assert mon.end_session("sess-c2-001") is None
