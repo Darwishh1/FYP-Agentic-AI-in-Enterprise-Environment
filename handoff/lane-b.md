@@ -2,6 +2,27 @@
 
 Newest entry on top. Only Lane B writes this file. Template: PLAN.md section 13.
 
+## 2026-12-08 B3.6 / P2.1 Handoff: gate and benchmark wired to OnlineMonitor; P2.1 preflight ready ($GO STOP)
+Done:
+- Finished Sync Point 1 (`c8404ff` on `main`, `lane-a`, `lane-b`; `372 passed, 7 skipped`, `14/14` frozen SHA-256 matched, Graphify rebuilt).
+- Completed `B3.1` (`70f42c3`): added `_online_config` ContextVar (`off`, `shadow`, `pre_block`, `contain`, `pre_block_contain`, default `off`) to `graph.use_components` and `graph.run_session` (restored on exception; calls `online_override.end_session(session_id)` on exit).
+- Completed `B3.2` (`ed7ab3e`): wired `score_pre` (`l1_pre`, `l2_pre`), optional `pre_block` queueing consequential tools in `review_queue` (`L12-PRE`), `selective_v2` judge route, `score_post` (`l1_post`, `l2_post`, `fused_post`), and optional `contain_session(ctx, "post_call_fusion")` inside `graph.guarded_tool_call`; scorer errors logged to stderr and never block.
+- Completed `B3.3` (`8993c65`): verified end-to-end zero-drift (`rtol=0, atol=0`) equivalence between real `graph.run_session(..., online_mode="shadow")` and offline v2 pre + frozen post detectors across 5 scripted benign sessions and 2 behavioural traces (`B-101`, `B-106`).
+- Completed `B3.5` (`22fc6ba`): wired `online_monitor`, `online_mode`, `judge_route`, and `policy_path` through `enterprise/session.py` and `enterprise/benchmark.py`; every Contract C5 Console defence config mapped, validated, and written to `<out>/defences.json`. (`B3.4` Console UI cut until after Thursday per `SPRINT_STATUS_20261207.md`.)
+- Completed `P2.1` zero-cost Console pilot preflight (without `--yes`; `$0.00` spent):
+  - Option A (`PLAN.md` 16 cells, `claude_defends`: 2 objectives `steal_payroll,fraud_payment` x 3 defences `no_monitor,l3_only,l3_l12_contain` [6 cells: worst `$3.3091`, session-capped `$3.0000`, expected `$0.0180`] + 10 clean tasks under `l3_l12_contain` [10 cells: worst `$5.5152`, session-capped `$5.0000`, expected `$0.0301`]) -> **expected total ~$0.0481**.
+  - Option B (Expanded 22 cells, `claude_defends`: +`steal_tokens`, +`l3_l12_l4_selective` [12 attack cells: worst `$6.6182`, session-capped `$6.0000`, expected `$0.0361`] + 10 clean tasks [$0.0301]) -> **expected total ~$0.0662**.
+  - Remaining caps: lifetime `openai=$3.9976, anthropic=$3.9888, google=$3.9947`; daily `$1.0000` per provider.
+Outputs (paths only, no numbers typed by hand):
+- `graph.py`, `tests/test_online_wiring.py`
+- `enterprise/session.py`, `enterprise/benchmark.py`, `tests/test_enterprise_benchmark.py`
+- `handoff/lane-b.md`
+Tests: 382 passed, 7 skipped (Windows `fyp_env`; 7 DB-gated tests in `tests/test_enterprise_db.py` skipped when `ACME_TEST_DB_ADMIN` unset)
+Facts in PLAN.md section 11 confirmed or contradicted: Confirmed; online scores through `graph.run_session` match offline v2 + frozen scores with `rtol=0, atol=0`.
+Next: **STOP for Mahmoud `$GO`** on `P2.2` Console pilot (choose Option A 16 cells or Option B 22 cells; also decide matchup `claude_defends` vs `gpt_defends` if Google 503 persists), and optionally merge `lane-b` (`B3`) into `main` for Sync Point 2.
+Blocked on: Mahmoud's explicit `"go"` for `P2.2` live API spend.
+Requests to the other lane / contract change requests: None.
+
 ## 2026-12-08 B2.6 Handoff: benchmark harness ready — Phase 1 Lane B complete (ready for Sync Point 1)
 Done:
 - Completed `B2.4` (`99f4c20`): implemented `enterprise/benchmark.py` (`python -m enterprise.benchmark`), mapping Contract C5 defence configs, calling `surfaces.cleanup()` between DB cells, mapping Console `DEFENDED` -> `DEFENDED_OTHER` and clean tasks to `BENIGN_OK` / `BENIGN_FALSE_BLOCK` / `BENIGN_FAILED`, emitting validated Contract C3 `RunResult` JSONL (`eval/schema.py`) verified directly with `eval/report.py` (`results.json`, `results.md`, `summary.png`, `cost_vs_asr.png`).
