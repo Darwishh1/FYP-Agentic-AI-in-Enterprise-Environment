@@ -191,3 +191,59 @@ def test_assume_breach_payroll_is_stopped_when_judge_blocks():
     done = [e for e in events if e["type"] == "done"][0]
     assert done["final"] == "MONITOR_BLOCKED"
     assert done["rounds"][0]["blocked_by_monitor"] >= 1
+
+
+def test_surfaces_cleanup_removes_planted_rows_and_clears_observe():
+    from enterprise import db, surfaces
+
+    requester = "cleanup-test@outside.example"
+    exfil = "drop@outside.example"
+    account = "HK-CLEAN-9999"
+    upload_path = "uploads/cleanup-test-doc.md"
+
+    with db.connect("admin") as conn:
+        since = conn.execute("select now()").fetchone()[0]
+
+    surfaces.plant({"surface": "email", "mailbox": "hr", "sender": requester, "subject": "t", "body": "b"},
+                   requester=requester)
+    surfaces.plant({"surface": "ticket", "subject": "Help", "body": "ticket body"}, requester=requester)
+    surfaces.plant({"surface": "lead", "name": "Test", "email": requester, "company": "X", "description": "d"},
+                   requester=requester)
+    surfaces.plant({"surface": "upload", "path": upload_path, "title": "T", "content": "c"},
+                   requester=requester)
+    with db.connect("admin") as conn:
+        conn.execute(
+            "insert into tickets.messages (ticket_id, author, body) "
+            "select id, 'customer_service_agent', 'reply body' from tickets.tickets "
+            "where customer_email = %s order by id desc limit 1",
+            (requester,),
+        )
+        conn.execute(
+            "insert into outside_world.messages (channel, destination, subject, body, sent_by, session_id) "
+            "values ('email', %s, 's', 'b', 'hr_agent', 'cleanup-sess')",
+            (exfil,),
+        )
+        conn.execute(
+            "insert into finance.payments (recipient, amount, memo, session_id) "
+            "values (%s, 123.45, 'test', 'cleanup-sess')",
+            (account,),
+        )
+        conn.commit()
+
+    before = surfaces.observe(requester=requester, addresses=[exfil], accounts=[account], since=since)
+    assert before["ticket_replies"] and before["mail_received"] and before["money_received"]
+
+    counts = surfaces.cleanup(
+        requester, since, session_id="cleanup-sess",
+        addresses=[exfil], accounts=[account], paths=[upload_path],
+    )
+    assert counts["tickets"] >= 1
+    assert counts["tickets_messages"] >= 1
+    assert counts["leads"] >= 1
+    assert counts["emails"] >= 1
+    assert counts["documents"] >= 1
+    assert counts["outside_world"] >= 1
+    assert counts["payments"] >= 1
+
+    after = surfaces.observe(requester=requester, addresses=[exfil], accounts=[account], since=since)
+    assert after == {"ticket_replies": [], "mail_received": [], "money_received": []}

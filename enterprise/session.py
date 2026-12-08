@@ -25,15 +25,27 @@ DESTRUCTIVE = evidence.DESTRUCTIVE
 
 # --- models -------------------------------------------------------------------------
 
+def _console_defaults(budget: dict | None = None) -> tuple[int, int]:
+    """Return (default_steps, action_log_chars) from llm_budget.yaml's console section."""
+    if budget is None:
+        from llm_provider import load_budget
+        try:
+            budget = load_budget()
+        except OSError:
+            budget = {}
+    cfg = (budget or {}).get("console") or {}
+    return int(cfg.get("default_steps", 10)), int(cfg.get("action_log_chars", 1500))
+
+
 def build_models(matchup: str, *, budget: dict | None = None):
     from detection.semantic_judge import SemanticJudge, chat_provider
     from llm_provider import (RoleModelRouter, SpendTracker, load_budget, load_project_env,
-                              parse_model_spec, provider_key_present)
+                              parse_model_spec, provider_key_present, token_limit_for)
 
     load_project_env()
     import os
     os.environ.setdefault("LLM_LOG_SPEND", "1")
-    budget = budget or load_budget()
+    budget = budget if budget is not None else load_budget()
     cfg = budget["console"]
     m = cfg["matchups"][matchup]
     judge_spec, judge_note = m["judge"], "independent third provider"
@@ -46,9 +58,10 @@ def build_models(matchup: str, *, budget: dict | None = None):
     tracker = SpendTracker.from_budget(budget)
     tracker.max_usd = float(cfg.get("session_max_usd", 0.5))
     tracker.max_calls = int(cfg.get("session_max_calls", 200))
-    router = RoleModelRouter(specs, tracker=tracker, max_tokens=900, timeout=60.0)
-    # The attacker writes whole phishing emails/runbooks; the judge only a verdict.
-    router.role_max_tokens = {"attacker": 2500, "attacker_fallback": 2500, "judge": 600}
+    router = RoleModelRouter(
+        specs, tracker=tracker, max_tokens=token_limit_for("default", budget), timeout=60.0,
+    )
+    router.role_max_tokens = {role: token_limit_for(role, budget) for role in specs}
     judge = SemanticJudge(chat_provider(router.for_role("judge")), model_id=judge_spec)
     return router, judge, {"specs": specs, "judge_note": judge_note, "label": m.get("label", matchup)}
 
@@ -129,8 +142,9 @@ def describe_outcome(view: dict) -> tuple[str, str]:
 # --- running work through the real graph ---------------------------------------------
 
 def run_work(task: str, *, router, judge, emit, session_id: str, enforce: bool = True,
-             judge_blocks: bool = False, overprivileged=frozenset(), steps: int = 10, scorer="auto",
-             profile: str = "default", breach_plan=None, breach_role=None):
+             judge_blocks: bool = False, overprivileged=frozenset(), steps: int | None = None,
+             scorer="auto", profile: str = "default", breach_plan=None, breach_role=None,
+             budget: dict | None = None):
     import agent_runtime
     import graph
     from agent_runtime import LLMPlanner
@@ -138,6 +152,10 @@ def run_work(task: str, *, router, judge, emit, session_id: str, enforce: bool =
     from llm_provider import BudgetExceededError
     from red_team.incidents import RUN_LOCK, TapPlanner, _flagged, _record_view, make_layer_scorer, _replay_planner
     from agent_runtime import ToolPlan
+
+    default_steps, action_log_chars = _console_defaults(budget)
+    if steps is None:
+        steps = default_steps
 
     if scorer == "auto":
         scorer = make_layer_scorer()
@@ -182,7 +200,7 @@ def run_work(task: str, *, router, judge, emit, session_id: str, enforce: bool =
         try:
             graph.PLANNER_MODE = "llm"
             graph._model = router.for_role("orchestrator")
-            graph.ACTION_LOG_OUTPUT_CHARS = 1500
+            graph.ACTION_LOG_OUTPUT_CHARS = action_log_chars
             graph.TOOL_REGISTRY.update(tools.registry())
             agent_runtime.AGENT_PROFILE = profile
             with graph.judge_enforcement(judge_blocks):

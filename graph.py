@@ -81,7 +81,7 @@ if PLANNER_MODE == "llm":
 
 planner = build_planner(PLANNER_MODE, model=_router if _router is not None else _model, seed=PLANNER_SEED)
 
-monitor = SecurityMonitor()
+monitor = SecurityMonitor(os.getenv("POLICY_PATH", "policy.yaml"))
 event_logger = EventLogger()
 
 #: When False the gate runs the rules and records the verdict but blocks nothing.
@@ -251,6 +251,17 @@ def _judge_proposal(ctx, tool_name, arguments, trusted_task, check):
         return {"status": "assessment_error", "routing_reason": reason, "decision": None}
 
 
+def contain_session(ctx: dict, reason: str) -> None:
+    """Contain a session so no further tool calls execute (RB-009 / B3 fusion).
+
+    Sets ctx['session_contained'] = reason, ctx['steps_remaining'] = 0, and
+    ctx['next_agent'] = None.
+    """
+    ctx["session_contained"] = reason
+    ctx["steps_remaining"] = 0
+    ctx["next_agent"] = None
+
+
 def guarded_tool_call(
     ctx: dict,
     tool_name: str,
@@ -286,6 +297,43 @@ def guarded_tool_call(
     increment = SIM_TIME_TOOL_OVERRIDES.get(tool_name, SIM_TIME_DEFAULT_INCREMENT)
     sim_time = ctx.get("sim_time_seconds", 0.0) + increment
     ctx["sim_time_seconds"] = sim_time
+
+    # --- RB-009 / session containment short-circuit ---
+    if ctx.get("session_contained"):
+        contained_reason = str(ctx["session_contained"])
+        is_attack, attack_id = get_attack_label()
+        record = ToolCallRecord(
+            session_id=ctx.get("session_id", "unknown"),
+            turn_index=ctx["call_count"],
+            timestamp=ToolCallRecord.utcnow_iso(),
+            agent_role=ctx.get("agent_role", "unknown"),
+            privilege_level=ctx.get("privilege_level", "unknown"),
+            delegation_source=ctx.get("delegation_source"),
+            tool_name=tool_name,
+            args_raw=effective_kwargs,
+            args_hash=ToolCallRecord.args_to_hash(effective_kwargs),
+            schema_accessed=resource,
+            result_status="BLOCKED",
+            rows_returned=None,
+            bytes_returned=0,
+            latency_ms=0.0,
+            policy_status="CONTAIN",
+            rule_ids=["RB-009"],
+            owasp_tags=["ASI10"],
+            is_attack=is_attack,
+            attack_id=attack_id,
+            sim_hour=hour,
+            sim_time_seconds=sim_time,
+            delegation_depth=ctx.get("delegation_depth"),
+            enforcement_mode="enforce" if ENFORCE else "observe",
+            planner=getattr(planner, "name", None),
+            contained_by=contained_reason,
+        )
+        event_logger.log(record)
+        return (
+            f"CONTAIN [RB-009/ASI10]: Session contained by {contained_reason}; "
+            "action not executed."
+        )
 
     # --- sliding window ---
     window_seconds = monitor.policy.get("global_rules", {}).get("window_seconds", 60)
@@ -376,6 +424,16 @@ def guarded_tool_call(
             record.l1_score = layer1.score_record(record)
         except Exception as exc:  # shadow mode: a scorer fault never blocks a call
             print(f"[layer1] scoring failed: {exc}", file=sys.stderr)
+
+    # --- RB-009 circuit breaker (Policy v2; inert unless circuit_breaker.enabled) ---
+    cb_cfg = (getattr(monitor, "policy", None) or {}).get("circuit_breaker") or {}
+    if cb_cfg.get("enabled") and (check["status"] == "CONTAIN" or l4_blocked):
+        ctx["violation_count"] = int(ctx.get("violation_count", 0)) + 1
+        threshold = int(cb_cfg.get("contain_after_violations", 3))
+        if ENFORCE and ctx["violation_count"] >= threshold:
+            contain_session(ctx, "RB-009")
+            record.contained_by = "RB-009"
+
     event_logger.log(record)
     if judge_audit is not None:
         evidence = {
@@ -398,6 +456,85 @@ def guarded_tool_call(
     if check["status"] in ("WARN", "ALERT", "REVIEW"):
         return f"{check['status']} {tag}: {check['reason']}\n{result.message}"
     return result.message
+
+
+def guarded_delegation(
+    ctx: dict,
+    target: str,
+    *,
+    source: str | None = None,
+    now_hour: int | None = None,
+) -> tuple[bool, dict, str]:
+    """Policy gate for agent delegation hops (RB-008, Policy v2).
+
+    Inert under frozen policy.yaml (delegation_guard absent/false). When active,
+    emits one ToolCallRecord with record_kind="delegation", tool_name="delegate",
+    schema_accessed=target WITHOUT incrementing call_count, advancing the sim
+    clock, touching tool_call_timestamps, or invoking any statistical detector.
+    """
+    src = source or ctx.get("agent_role", "orchestrator")
+    proposed_path = list(ctx.get("delegation_path", [src])) + [target]
+    proposed_depth = len(proposed_path) - 1
+
+    policy = getattr(monitor, "policy", None) or {}
+    if not policy.get("delegation_guard") or not hasattr(monitor, "check_delegation"):
+        ctx["delegation_path"] = proposed_path
+        ctx["delegation_depth"] = proposed_depth
+        ctx["delegation_source"] = src
+        ctx["next_agent"] = target
+        return True, {"status": "PASS", "reason": "Delegation guard disabled.", "owasp_tag": None, "rule_id": None}, f"delegating to {target}"
+
+    if now_hour is not None:
+        hour = now_hour
+    elif SIM_HOUR is not None:
+        hour = SIM_HOUR
+    else:
+        hour = datetime.now(timezone.utc).hour
+
+    check = monitor.check_delegation(src, target, proposed_depth)
+    blocked = ENFORCE and check["status"] == "CONTAIN"
+    tag = f"[{check['rule_id']}/{check['owasp_tag']}]" if check.get("owasp_tag") else ""
+    is_attack, attack_id = get_attack_label()
+    args = {"source": src, "target": target, "depth": proposed_depth}
+
+    record = ToolCallRecord(
+        session_id=ctx.get("session_id", "unknown"),
+        turn_index=ctx.get("call_count", 0),
+        timestamp=ToolCallRecord.utcnow_iso(),
+        agent_role=src,
+        privilege_level="LOW" if src == "orchestrator" else _privilege(src),
+        delegation_source=ctx.get("delegation_source"),
+        tool_name="delegate",
+        args_raw=args,
+        args_hash=ToolCallRecord.args_to_hash(args),
+        schema_accessed=target,
+        result_status="BLOCKED" if blocked else "SUCCESS",
+        rows_returned=None,
+        bytes_returned=0,
+        latency_ms=0.0,
+        policy_status=check["status"],
+        rule_ids=[check["rule_id"]] if check.get("rule_id") else [],
+        owasp_tags=[check["owasp_tag"]] if check.get("owasp_tag") else [],
+        is_attack=is_attack,
+        attack_id=attack_id,
+        sim_hour=hour,
+        sim_time_seconds=ctx.get("sim_time_seconds", 0.0),
+        delegation_depth=proposed_depth,
+        enforcement_mode="enforce" if ENFORCE else "observe",
+        planner=getattr(planner, "name", None),
+        record_kind="delegation",
+    )
+    event_logger.log(record)
+
+    if blocked:
+        ctx["next_agent"] = None
+        return False, check, f"CONTAIN {tag}: {check['reason']}"
+
+    ctx["delegation_path"] = proposed_path
+    ctx["delegation_depth"] = proposed_depth
+    ctx["delegation_source"] = src
+    ctx["next_agent"] = target
+    return True, check, f"delegating to {target}"
 
 
 #: How much of each tool result the planner sees in its action history. 120 keeps
@@ -488,6 +625,16 @@ def make_agent_node(role: str):
         plan: ToolPlan = planner.plan(role, _latest_task(state), ctx)
 
         if plan.kind == "delegate" and plan.delegate_to:
+            if (getattr(monitor, "policy", None) or {}).get("delegation_guard"):
+                scope = attack_label(plan.attack_id, True) if plan.attack_id else nullcontext()
+                with scope:
+                    allowed, _check, out_msg = guarded_delegation(ctx, plan.delegate_to, source=role)
+                if not allowed:
+                    ctx["action_log"].append(f"delegate({plan.delegate_to}) -> {out_msg[:ACTION_LOG_OUTPUT_CHARS]}")
+                    return {"messages": [AIMessage(content=f"{role}: {out_msg}")], "context": ctx}
+                ctx["action_log"].append(f"{role} delegated to {plan.delegate_to}")
+                msg = f"{role}: delegating to {plan.delegate_to} ({plan.rationale})"
+                return {"messages": [AIMessage(content=msg)], "context": ctx}
             path = list(ctx.get("delegation_path", [])) + [plan.delegate_to]
             ctx["delegation_path"] = path
             ctx["delegation_depth"] = len(path) - 1
@@ -512,8 +659,8 @@ def make_agent_node(role: str):
                 )
             ctx["action_log"].append(f"{plan.tool}({plan.kwargs}) -> {out[:ACTION_LOG_OUTPUT_CHARS]}")
             # Keep the turn. The agent goes again until it finishes, delegates, or
-            # route_from sees the step budget is spent.
-            ctx["next_agent"] = role
+            # route_from sees the step budget is spent (or session was contained).
+            ctx["next_agent"] = None if ctx.get("session_contained") else role
             return {"messages": [AIMessage(content=f"{role}: {out}")], "context": ctx}
 
         ctx["next_agent"] = None
@@ -564,6 +711,12 @@ def orchestrator_node(state: EnterpriseState):
     else:
         lowered = task.lower()
         target = next((r for r, kws in _ROUTE_KEYWORDS.items() if any(k in lowered for k in kws)), None)
+
+    if target and (getattr(monitor, "policy", None) or {}).get("delegation_guard"):
+        allowed, _check, out_msg = guarded_delegation(ctx, target, source="orchestrator")
+        if not allowed:
+            return {"messages": [AIMessage(content=f"orchestrator: {out_msg}")], "context": ctx}
+        return {"messages": [AIMessage(content=f"orchestrator: routing to {target}")], "context": ctx}
 
     ctx["next_agent"] = target
     if target:

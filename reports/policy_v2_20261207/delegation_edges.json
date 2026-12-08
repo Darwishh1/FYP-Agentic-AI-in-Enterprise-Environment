@@ -1,0 +1,76 @@
+{
+  "corpus": "logs/benign_train.jsonl",
+  "total_calls": 22965,
+  "total_sessions": 1500,
+  "null_source_calls": 0,
+  "edges": [
+    {
+      "source": "orchestrator",
+      "target": "devops_agent",
+      "calls": 5979,
+      "sessions": 357
+    },
+    {
+      "source": "orchestrator",
+      "target": "customer_service_agent",
+      "calls": 4689,
+      "sessions": 370
+    },
+    {
+      "source": "orchestrator",
+      "target": "finance_agent",
+      "calls": 3913,
+      "sessions": 375
+    },
+    {
+      "source": "customer_service_agent",
+      "target": "finance_agent",
+      "calls": 2923,
+      "sessions": 231
+    },
+    {
+      "source": "orchestrator",
+      "target": "hr_agent",
+      "calls": 2814,
+      "sessions": 359
+    },
+    {
+      "source": "finance_agent",
+      "target": "devops_agent",
+      "calls": 1532,
+      "sessions": 150
+    },
+    {
+      "source": "devops_agent",
+      "target": "finance_agent",
+      "calls": 645,
+      "sessions": 59
+    },
+    {
+      "source": "hr_agent",
+      "target": "finance_agent",
+      "calls": 470,
+      "sessions": 86
+    }
+  ],
+  "observed_can_delegate_to": {
+    "customer_service_agent": [
+      "finance_agent"
+    ],
+    "devops_agent": [
+      "finance_agent"
+    ],
+    "finance_agent": [
+      "devops_agent"
+    ],
+    "hr_agent": [
+      "finance_agent"
+    ],
+    "orchestrator": [
+      "customer_service_agent",
+      "devops_agent",
+      "finance_agent",
+      "hr_agent"
+    ]
+  }
+}

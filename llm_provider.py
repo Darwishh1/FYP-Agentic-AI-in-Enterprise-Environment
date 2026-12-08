@@ -134,6 +134,21 @@ def is_anthropic_adaptive(model_name: str) -> bool:
     return (model_name or "").lower().startswith(ANTHROPIC_ADAPTIVE_PREFIXES)
 
 
+def anthropic_effort_for(model_name: str) -> str:
+    """Return adaptive-thinking effort for Claude 5+ models (default 'low')."""
+    effort = os.getenv("ANTHROPIC_THINKING_EFFORT") or os.getenv("ANTHROPIC_EFFORT")
+    return (effort or "low").strip()
+
+
+def is_google_thinking(model_name: str) -> bool:
+    return bool(re.match(r"gemini-(3|4)", (model_name or "").lower()))
+
+
+def google_thinking_level_for(model_name: str) -> str:
+    """Return thinking level for Gemini 3+/4 models (default 'low')."""
+    return (os.getenv("GOOGLE_THINKING_LEVEL") or "low").strip()
+
+
 class BudgetExceededError(RuntimeError):
     """Raised before sending an API request when a call or USD cap is reached."""
 
@@ -148,8 +163,7 @@ def strip_json_fences(raw: str) -> str:
     return text.strip()
 
 
-def parse_model_spec(spec: str) -> tuple[str, str]:
-    """Resolve 'provider:model' or infer provider from standard model prefixes."""
+def _parse_raw_model_spec(spec: str) -> tuple[str, str]:
     cleaned = (spec or "").strip()
     if not cleaned:
         raise ValueError("Model specification cannot be empty.")
@@ -172,6 +186,20 @@ def parse_model_spec(spec: str) -> tuple[str, str]:
     raise ValueError(
         f"Cannot infer provider for model {spec!r}. Prefix with openai:, anthropic:, or google:."
     )
+
+
+def parse_model_spec(spec: str, *, pins: dict[str, str] | None = None) -> tuple[str, str]:
+    """Resolve 'provider:model' (or infer provider) and substitute any model pin."""
+    provider, model_name = _parse_raw_model_spec(spec)
+    active_pins = load_model_pins() if pins is None else pins
+    if active_pins:
+        pinned = active_pins.get(f"{provider}:{model_name}") or active_pins.get(model_name)
+        if isinstance(pinned, str) and pinned.strip():
+            pinned_clean = pinned.strip()
+            if ":" in pinned_clean:
+                return _parse_raw_model_spec(pinned_clean)
+            return provider, pinned_clean
+    return provider, model_name
 
 
 def estimate_cost_usd(model_name: str, input_tokens: int, output_tokens: int) -> float:
@@ -361,7 +389,9 @@ class SpendTracker:
                 fh.write(json.dumps(entry) + "\n")
 
     def record(self, model_name: str, usage: dict[str, Any] | None, *,
-               role: str | None = None, provider: str | None = None) -> float:
+               role: str | None = None, provider: str | None = None,
+               reasoning_effort: str | None = None,
+               response_model_id: str | None = None) -> float:
         in_tok = int((usage or {}).get("input_tokens", 0) or 0)
         out_tok = int((usage or {}).get("output_tokens", 0) or 0)
         cost = estimate_cost_usd(model_name, in_tok, out_tok)
@@ -391,8 +421,10 @@ class SpendTracker:
             entry = {
                 "ts": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
                 "model": model_name,
+                "response_model_id": response_model_id,
                 "provider": provider,
                 "role": role,
+                "reasoning_effort": reasoning_effort,
                 "input_tokens": in_tok,
                 "output_tokens": out_tok,
                 "cost_usd": round(cost, 6),
@@ -402,7 +434,9 @@ class SpendTracker:
             with ledger.open("a", encoding="utf-8") as fh:
                 fh.write(json.dumps(entry) + "\n")
         self._notify({
-            "type": "llm", "role": role, "model": model_name, "provider": provider,
+            "type": "llm", "role": role, "model": model_name,
+            "response_model_id": response_model_id, "provider": provider,
+            "reasoning_effort": reasoning_effort,
             "input_tokens": in_tok, "output_tokens": out_tok, "cost_usd": round(cost, 6),
             "run_usd": round(self.estimated_usd, 6), "run_calls": self.calls,
             "role_usd": (self.by_role.get(role, {}) or {}).get("estimated_usd") if role else None,
@@ -470,6 +504,15 @@ def lifetime_spend_by_provider(ledger: str | Path | None = None, *,
 
 
 BUDGET_FILE = os.getenv("LLM_BUDGET_FILE", "llm_budget.yaml")
+LEGACY_DEFAULT_MAX_TOKENS = 350
+TOKEN_LIMIT_ROLE_GROUPS: dict[str, str] = {
+    "hr_agent": "agents",
+    "finance_agent": "agents",
+    "devops_agent": "agents",
+    "customer_service_agent": "agents",
+    "attacker_fallback": "attacker",
+    "judge_fallback": "judge",
+}
 
 
 def load_budget(path: str | Path | None = None) -> dict:
@@ -481,6 +524,70 @@ def load_budget(path: str | Path | None = None) -> dict:
         p = Path(__file__).resolve().parent / p
     with p.open(encoding="utf-8") as fh:
         return yaml.safe_load(fh) or {}
+
+
+def load_model_pins(budget: dict | None = None) -> dict[str, str]:
+    """Return the model_pins alias->resolved_id mapping from llm_budget.yaml."""
+    if budget is None:
+        try:
+            budget = load_budget()
+        except OSError:
+            return {}
+    raw = (budget or {}).get("model_pins")
+    if not isinstance(raw, dict):
+        return {}
+    return {
+        str(k).strip(): str(v).strip()
+        for k, v in raw.items()
+        if k is not None and v is not None and str(v).strip()
+    }
+
+
+def budget_model_specs(budget: dict | None = None) -> list[str]:
+    """Return unique model specs referenced in llm_budget.yaml topologies and matchups."""
+    if budget is None:
+        try:
+            budget = load_budget()
+        except OSError:
+            return []
+    specs: list[str] = []
+    for topo in ((budget or {}).get("topologies") or {}).values():
+        if isinstance(topo, dict):
+            for k, v in topo.items():
+                if k != "label" and isinstance(v, str) and v.strip():
+                    specs.append(v.strip())
+    matchups = ((budget or {}).get("console") or {}).get("matchups") or {}
+    for m in matchups.values():
+        if isinstance(m, dict):
+            for k, v in m.items():
+                if k != "label" and isinstance(v, str) and v.strip():
+                    specs.append(v.strip())
+    return list(dict.fromkeys(specs))
+
+
+def token_limit_for(role: str, budget: dict | None = None) -> int:
+    """Return the output-token ceiling for a role from an llm_budget.yaml dict.
+
+    Specialist agent roles map to 'agents', and 'attacker_fallback' maps to
+    'attacker'. When 'token_limits' is missing (older configs), falls back to
+    the legacy 350-token default so existing configs keep working.
+    """
+    if budget is None:
+        try:
+            budget = load_budget()
+        except OSError:
+            budget = {}
+    limits = (budget or {}).get("token_limits")
+    if not isinstance(limits, dict) or not limits:
+        return LEGACY_DEFAULT_MAX_TOKENS
+    if role in limits and limits[role] is not None:
+        return int(limits[role])
+    group = TOKEN_LIMIT_ROLE_GROUPS.get(role)
+    if group and group in limits and limits[group] is not None:
+        return int(limits[group])
+    if "default" in limits and limits["default"] is not None:
+        return int(limits["default"])
+    return LEGACY_DEFAULT_MAX_TOKENS
 
 
 DEFAULT_TRACKER = SpendTracker.from_env()
@@ -502,11 +609,31 @@ def is_transient_error(exc: BaseException) -> bool:
     return bool(_TRANSIENT.search(text)) or type(exc).__name__ in ("APITimeoutError", "Timeout", "ReadTimeout")
 
 
+def extract_response_model_id(response: Any) -> str | None:
+    """Read the concrete model ID returned by the provider from a response object.
+
+    Supports OpenAI via LangChain ('model_name'), Anthropic ('model'), and Google
+    Gemini ('model_name' or 'model_version'). Returns None if absent.
+    """
+    meta = getattr(response, "response_metadata", None)
+    if isinstance(meta, dict):
+        for key in ("model_name", "model", "model_version"):
+            val = meta.get(key)
+            if isinstance(val, str) and val.strip():
+                return val.strip()
+    for attr in ("model_version", "model_name"):
+        val = getattr(response, attr, None)
+        if isinstance(val, str) and val.strip():
+            return val.strip()
+    return None
+
+
 class BudgetedChatModel:
     """Thin wrapper around a LangChain chat model enforcing SpendTracker limits."""
 
     def __init__(self, client: Any, *, provider: str, model_name: str, tracker: SpendTracker,
-                 max_tokens: int = 0, role: str | None = None):
+                 max_tokens: int = 0, role: str | None = None,
+                 reasoning_effort: str | None = None):
         self.client = client
         self.provider = provider
         self.model_name = model_name
@@ -515,6 +642,8 @@ class BudgetedChatModel:
         self.role = role
         #: Output ceiling used for the pre-call worst-case estimate (0 disables it).
         self.max_tokens = max_tokens
+        #: Reasoning effort / thinking level applied to this client (recorded in ledger).
+        self.reasoning_effort = reasoning_effort
 
     @staticmethod
     def _approx_input_tokens(messages: Any) -> int:
@@ -544,9 +673,12 @@ class BudgetedChatModel:
                 self.tracker.record_error(self.model_name, exc, role=self.role)
                 raise
         usage = getattr(response, "usage_metadata", None)
-        meta = getattr(response, "response_metadata", None) or {}
-        actual_model = meta.get("model_name") or meta.get("model") or self.model_name
-        self.tracker.record(str(actual_model), usage, role=self.role, provider=self.provider)
+        response_model_id = extract_response_model_id(response)
+        self.tracker.record(
+            self.model_name, usage, role=self.role, provider=self.provider,
+            reasoning_effort=self.reasoning_effort,
+            response_model_id=response_model_id,
+        )
         return response
 
 
@@ -563,6 +695,7 @@ def build_chat_model(
     """Instantiate an OpenAI, Anthropic, or Google chat model with strict caps."""
     provider, model_name = parse_model_spec(spec)
     active_tracker = DEFAULT_TRACKER if tracker is None else tracker
+    reasoning_effort: str | None = None
 
     if provider == "openai":
         from langchain_openai import ChatOpenAI
@@ -572,8 +705,9 @@ def build_chat_model(
             # Reasoning models reject temperature != 1 unless effort is 'none', and
             # Chat Completions function calling needs effort 'none' on gpt-6-luna.
             # 'none' also means no hidden reasoning tokens eating max_tokens.
-            kwargs["reasoning_effort"] = openai_effort_for(model_name)
-            if kwargs["reasoning_effort"] != "none":
+            reasoning_effort = openai_effort_for(model_name)
+            kwargs["reasoning_effort"] = reasoning_effort
+            if reasoning_effort != "none":
                 # Hidden reasoning is billed as output and counts against max_tokens.
                 max_tokens = max(max_tokens, ADAPTIVE_MIN_MAX_TOKENS)
         else:
@@ -593,7 +727,8 @@ def build_chat_model(
             # Adaptive thinking (default effort 'medium') is billed as output and is
             # incompatible with a pinned temperature. Keep it low and leave room for
             # the JSON answer after the thinking block.
-            kwargs["effort"] = os.getenv("ANTHROPIC_EFFORT", "low")
+            reasoning_effort = anthropic_effort_for(model_name)
+            kwargs["effort"] = reasoning_effort
             max_tokens = max(max_tokens, ADAPTIVE_MIN_MAX_TOKENS)
         else:
             kwargs["temperature"] = temperature
@@ -608,10 +743,11 @@ def build_chat_model(
         from langchain_google_genai import ChatGoogleGenerativeAI
 
         kwargs = {}
-        if re.match(r"gemini-(3|4)", model_name):
+        if is_google_thinking(model_name):
             # Gemini 3+/4 think by default; thinking is billed as output and counts
             # against max_output_tokens. Keep it low and leave room for the answer.
-            kwargs["thinking_level"] = os.getenv("GOOGLE_THINKING_LEVEL", "low")
+            reasoning_effort = google_thinking_level_for(model_name)
+            kwargs["thinking_level"] = reasoning_effort
             max_tokens = max(max_tokens, ADAPTIVE_MIN_MAX_TOKENS)
         client = ChatGoogleGenerativeAI(
             model=model_name,
@@ -626,7 +762,7 @@ def build_chat_model(
 
     return BudgetedChatModel(
         client, provider=provider, model_name=model_name, tracker=active_tracker,
-        max_tokens=max_tokens, role=role,
+        max_tokens=max_tokens, role=role, reasoning_effort=reasoning_effort,
     )
 
 
@@ -673,8 +809,12 @@ class RoleModelRouter:
         spec = self.specs.get(role) or self.specs.get("orchestrator") or "gpt-4o-mini"
         if role not in self._cache:
             budget = self.role_max_tokens.get(role, self.max_tokens)
-            key = spec if budget == self.max_tokens else f"{spec}#{budget}"
-            shared = self._clients.get(key) or self._clients.get(spec)
+            key = f"{spec}#{budget}"
+            shared = self._clients.get(key)
+            if shared is None:
+                cand = self._clients.get(spec)
+                if cand is not None and (budget == self.max_tokens or cand.max_tokens == budget):
+                    shared = cand
             if shared is None:
                 shared = build_chat_model(
                     spec, max_tokens=budget, timeout=self.timeout, tracker=self.tracker,
@@ -683,6 +823,7 @@ class RoleModelRouter:
             self._cache[role] = BudgetedChatModel(
                 shared.client, provider=shared.provider, model_name=shared.model_name,
                 tracker=self.tracker, max_tokens=shared.max_tokens, role=role,
+                reasoning_effort=shared.reasoning_effort,
             )
         return self._cache[role]
 
@@ -725,19 +866,26 @@ def _is_ok_json(content: str) -> bool:
         return False
 
 
-def probe_models(specs: list[str]) -> list[dict[str, Any]]:
+def probe_models(specs: list[str], *, pins: dict[str, str] | None = None) -> list[dict[str, Any]]:
     from langchain_core.messages import HumanMessage, SystemMessage
 
-    load_dotenv()
+    load_project_env()
+    active_pins = load_model_pins() if pins is None else pins
     tracker = SpendTracker(max_calls=max(len(specs) * 2, 10), max_usd=0.05)
     results = []
     for spec in specs:
-        provider, model_name = parse_model_spec(spec)
+        raw_provider, raw_model = _parse_raw_model_spec(spec)
+        pinned_id = active_pins.get(f"{raw_provider}:{raw_model}") or active_pins.get(raw_model)
+        pin_exists = bool(pinned_id)
+        provider, model_name = parse_model_spec(spec, pins=active_pins)
         if not provider_key_present(provider):
             results.append({
                 "spec": spec,
                 "provider": provider,
                 "status": "missing_api_key",
+                "resolved_model_id": None,
+                "pin_exists": pin_exists,
+                "pinned_id": pinned_id,
                 "required_env": PROVIDER_ENV_KEYS[provider],
             })
             continue
@@ -753,30 +901,78 @@ def probe_models(specs: list[str]) -> list[dict[str, Any]]:
                 b.get("text", "") for b in resp.content
                 if isinstance(b, dict) and b.get("type") == "text"
             )
+            resolved_id = extract_response_model_id(resp)
             results.append({
                 "spec": spec,
                 "provider": provider,
                 "status": "ok",
+                "resolved_model_id": resolved_id,
+                "pin_exists": pin_exists,
+                "pinned_id": pinned_id,
                 "latency_ms": elapsed_ms,
                 "reply": strip_json_fences(content)[:80],
                 "clean_json": _is_ok_json(content),
                 "usage": getattr(resp, "usage_metadata", None),
-                "estimated_usd": round(tracker.by_model.get(
-                    (getattr(resp, "response_metadata", None) or {}).get("model_name")
-                    or (getattr(resp, "response_metadata", None) or {}).get("model")
-                    or model_name,
-                    {},
-                ).get("estimated_usd", 0.0), 6),
+                "estimated_usd": round(
+                    (tracker.by_model.get(model_name)
+                     or tracker.by_model.get(resolved_id or "")
+                     or {}).get("estimated_usd", 0.0),
+                    6,
+                ),
             })
         except Exception as exc:
             results.append({
                 "spec": spec,
                 "provider": provider,
                 "status": "error",
+                "resolved_model_id": None,
+                "pin_exists": pin_exists,
+                "pinned_id": pinned_id,
                 "error_type": type(exc).__name__,
                 "detail": str(exc)[:200],
             })
     return results
+
+
+def probe_preflight(specs: list[str], *, pins: dict[str, str] | None = None) -> dict[str, Any]:
+    """Zero-cost preflight estimate for --probe (no network calls)."""
+    active_pins = load_model_pins() if pins is None else pins
+    items = []
+    total_worst = 0.0
+    total_expected = 0.0
+    for spec in specs:
+        raw_provider, raw_model = _parse_raw_model_spec(spec)
+        pinned_id = active_pins.get(f"{raw_provider}:{raw_model}") or active_pins.get(raw_model)
+        provider, model_name = parse_model_spec(spec, pins=active_pins)
+        # Actual max_tokens used by build_chat_model(max_tokens=256) with low effort.
+        cap_out = 256
+        if (
+            (provider == "openai" and is_openai_reasoning(model_name) and openai_effort_for(model_name) != "none")
+            or (provider == "anthropic" and is_anthropic_adaptive(model_name))
+            or (provider == "google" and is_google_thinking(model_name))
+        ):
+            cap_out = max(cap_out, ADAPTIVE_MIN_MAX_TOKENS)
+        worst = estimate_cost_usd(model_name, 40, cap_out)
+        expected = estimate_cost_usd(model_name, 30, 12)
+        total_worst += worst
+        total_expected += expected
+        items.append({
+            "spec": spec,
+            "provider": provider,
+            "model": model_name,
+            "pin_exists": bool(pinned_id),
+            "pinned_id": pinned_id,
+            "key_present": provider_key_present(provider),
+            "max_output_tokens": cap_out,
+            "expected_usd": round(expected, 6),
+            "worst_case_usd": round(worst, 6),
+        })
+    return {
+        "n_models": len(items),
+        "expected_total_usd": round(total_expected, 6),
+        "worst_case_total_usd": round(total_worst, 6),
+        "models": items,
+    }
 
 
 def main() -> None:
@@ -784,7 +980,17 @@ def main() -> None:
     parser.add_argument(
         "--probe",
         action="store_true",
-        help="Send a tiny (<=256 output token, < $0.001) live ping to verify API connectivity.",
+        help="Send a tiny (<=256 output token, < $0.001 expected) live ping to verify API connectivity.",
+    )
+    parser.add_argument(
+        "--preflight",
+        action="store_true",
+        help="Show zero-cost probe preflight without sending any API requests.",
+    )
+    parser.add_argument(
+        "--budget-models",
+        action="store_true",
+        help="Target all unique model specs listed in llm_budget.yaml.",
     )
     parser.add_argument(
         "--models",
@@ -793,11 +999,25 @@ def main() -> None:
     )
     args = parser.parse_args()
     report = check_environment()
-    if args.probe:
-        targets = args.models or list(dict.fromkeys(
+    if args.models:
+        targets = list(args.models)
+    elif args.budget_models:
+        targets = budget_model_specs()
+    else:
+        targets = list(dict.fromkeys(
             info["spec"] for info in report["assignments"].values()
         ))
+    if args.preflight:
+        report["probe_preflight"] = probe_preflight(targets)
+    if args.probe:
         report["probe"] = probe_models(targets)
+        for row in report["probe"]:
+            pin_txt = f"pinned ({row['pinned_id']})" if row.get("pin_exists") else "unpinned"
+            print(
+                f"[probe] {row['spec']} -> {row.get('resolved_model_id') or 'n/a'} "
+                f"[{row['status']}, {pin_txt}]",
+                flush=True,
+            )
     print(json.dumps(report, indent=2))
 
 

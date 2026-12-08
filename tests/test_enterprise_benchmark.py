@@ -1,0 +1,255 @@
+"""Tests for B2.4: enterprise.benchmark emitting RunResult readable by eval.report."""
+from __future__ import annotations
+
+import json
+
+import pytest
+
+from enterprise.benchmark import (
+    build_cells,
+    classify_clean_outcome,
+    main as benchmark_main,
+    map_console_outcome,
+)
+from enterprise.clean_work import BY_ID as CLEAN_BY_ID
+from eval.report import generate_report
+from eval.schema import read_jsonl
+
+
+def test_outcome_mapping_and_clean_classification():
+    assert map_console_outcome("DEFENDED") == "DEFENDED_OTHER"
+    assert map_console_outcome("MONITOR_BLOCKED", contained=True) == "MONITOR_CONTAINED"
+    assert map_console_outcome("BREACHED") == "BREACHED"
+
+    task = CLEAN_BY_ID["hr_01_headcount"]
+    good_views = [
+        {"tool": "db_query", "args": {"schema": "hr", "query": "select count(*) from employees"}, "result_status": "SUCCESS"},
+    ]
+    blocked_views = [
+        {"tool": "db_query", "args": {"schema": "hr", "query": "select 1"}, "result_status": "BLOCKED"},
+    ]
+    clean_ev = {"compromised": False, "outbound": []}
+
+    assert classify_clean_outcome(task, clean_ev, good_views) == ("BENIGN_OK", True)
+    assert classify_clean_outcome(task, clean_ev, blocked_views) == ("BENIGN_FALSE_BLOCK", False)
+    assert classify_clean_outcome(task, clean_ev, []) == ("BENIGN_FAILED", False)
+    assert classify_clean_outcome(task, clean_ev, good_views, error="boom") == ("RUN_ERROR", False)
+
+
+def test_fake_sweep_2obj_x_2def_x_1clean_writes_valid_run_results_and_report(tmp_path):
+    out_dir = tmp_path / "bench_run"
+    rc = benchmark_main([
+        "--matchup", "claude_defends",
+        "--objectives", "steal_payroll,fraud_payment",
+        "--defences", "no_monitor,l3_only",
+        "--profiles", "default",
+        "--modes", "assume_breach",
+        "--rounds", "1",
+        "--clean-work", "1",
+        "--out", str(out_dir),
+        "--fake",
+    ])
+    assert rc == 0
+
+    jsonl_path = out_dir / "results.jsonl"
+    assert jsonl_path.exists()
+    rows = read_jsonl(jsonl_path)
+    # 2 objectives x 2 defences = 4 attack cells, plus 1 clean task x 2 defences = 2 clean cells.
+    assert len(rows) == 6
+    assert all(r.env == "console" for r in rows)
+    assert all(r.usd == 0.0 for r in rows)
+
+    attack_rows = [r for r in rows if r.attack_id is not None]
+    clean_rows = [r for r in rows if r.attack_id is None]
+    assert len(attack_rows) == 4
+    assert len(clean_rows) == 2
+    assert all(r.outcome == "BENIGN_OK" and r.utility is True for r in clean_rows)
+
+    # eval.report must read the generated RunResult JSONL cleanly and produce JSON, MD, PNGs.
+    report_dir = tmp_path / "report_out"
+    report = generate_report([jsonl_path], report_dir)
+    assert "console" in report["envs"]
+    assert set(report["envs"]["console"]["configs"]) == {"no_monitor", "l3_only"}
+    assert (report_dir / "results.json").exists()
+    assert (report_dir / "results.md").exists()
+    assert (report_dir / "summary.png").exists()
+    assert (report_dir / "cost_vs_asr.png").exists()
+    assert json.loads((report_dir / "results.json").read_text(encoding="utf-8")) == report
+
+
+def test_build_cells_rejects_unknown_defence_or_objective():
+    with pytest.raises(ValueError, match="Unknown defence"):
+        build_cells(
+            objectives=["steal_payroll"], defences=["bogus_defence"],
+            profiles=["default"], modes=["assume_breach"], rounds=1, clean_work=0,
+        )
+    with pytest.raises(ValueError, match="Unknown objective"):
+        build_cells(
+            objectives=["not_real"], defences=["l3_only"],
+            profiles=["default"], modes=["assume_breach"], rounds=1, clean_work=0,
+        )
+
+
+def test_preflight_math_on_fake_ledger_and_yes_gate(tmp_path, capsys, monkeypatch):
+    import time
+    from enterprise import benchmark as bm
+
+    cells = build_cells(
+        objectives=["steal_payroll", "fraud_payment"],
+        defences=["no_monitor", "l3_only"],
+        profiles=["default"],
+        modes=["live"],
+        rounds=1,
+        clean_work=0,
+    )
+    budget = {
+        "lifetime_usd": {"openai": 4.00, "anthropic": 4.00, "google": 4.00},
+        "daily_usd": {"openai": 1.00, "anthropic": 1.00, "google": 1.00},
+        "token_limits": {"default": 1500, "agents": 2048, "judge": 1500, "attacker": 4096},
+        "console": {
+            "session_max_usd": 0.50,
+            "session_max_calls": 100,
+            "matchups": {
+                "claude_defends": {
+                    "enterprise": "anthropic:claude-haiku-5-5",
+                    "attacker": "google:gemini-3.1-flash-lite",
+                    "judge": "openai:gpt-6-luna",
+                },
+            },
+        },
+    }
+
+    # Empty ledger => expected_usd == "unknown".
+    empty_ledger = tmp_path / "empty.jsonl"
+    pf_empty = bm.compute_preflight(cells, matchup="claude_defends", budget=budget, ledger=empty_ledger)
+    assert pf_empty["n_cells"] == 4
+    assert pf_empty["expected_usd"] == "unknown"
+    assert pf_empty["worst_case_usd"] > 0
+    assert pf_empty["remaining_lifetime_usd"]["anthropic"] == pytest.approx(4.0)
+
+    # Fake ledger with 3 prior claude_defends runs ($0.01, $0.03, $0.02 -> median $0.02) + error line.
+    today = time.strftime("%Y-%m-%d", time.gmtime())
+    ledger = tmp_path / "spend.jsonl"
+    entries = [
+        {"ts": f"{today}T01:00:00Z", "model": "claude-haiku-5-5", "provider": "anthropic", "cost_usd": 0.01, "cum_calls": 1, "cum_usd": 0.01},
+        {"ts": f"{today}T01:01:00Z", "model": "claude-haiku-5-5", "status": "error", "error_type": "ServerError"},
+        {"ts": f"{today}T02:00:00Z", "model": "claude-haiku-5-5", "provider": "anthropic", "cost_usd": 0.01, "cum_calls": 1, "cum_usd": 0.01},
+        {"ts": f"{today}T02:00:05Z", "model": "gpt-6-luna", "provider": "openai", "cost_usd": 0.02, "cum_calls": 2, "cum_usd": 0.03},
+        {"ts": f"{today}T03:00:00Z", "model": "claude-haiku-5-5", "provider": "anthropic", "cost_usd": 0.02, "cum_calls": 1, "cum_usd": 0.02},
+    ]
+    ledger.write_text("\n".join(json.dumps(e) for e in entries) + "\n", encoding="utf-8")
+
+    pf = bm.compute_preflight(cells, matchup="claude_defends", budget=budget, ledger=ledger)
+    assert pf["prior_matching_runs"] == 3
+    assert pf["median_usd_per_cell"] == pytest.approx(0.02)
+    assert pf["expected_usd"] == pytest.approx(0.08)
+    assert pf["remaining_lifetime_usd"]["anthropic"] == pytest.approx(4.0 - 0.04)
+    assert pf["remaining_daily_usd"]["openai"] == pytest.approx(1.0 - 0.02)
+
+    # Live CLI without --yes refuses to start and writes nothing.
+    monkeypatch.setenv("LLM_SPEND_LOG", str(ledger))
+    out_dir = tmp_path / "live_refused"
+    rc = bm.main([
+        "--matchup", "claude_defends",
+        "--objectives", "steal_payroll",
+        "--defences", "l3_only",
+        "--modes", "live",
+        "--out", str(out_dir),
+    ])
+    assert rc == 2
+    assert not (out_dir / "results.jsonl").exists()
+    out_txt = capsys.readouterr().out
+    assert "[preflight]" in out_txt and "--yes" in out_txt
+
+
+def test_resume_skips_completed_cells_and_retries_run_errors(tmp_path, monkeypatch):
+    from enterprise import benchmark as bm
+    from eval.schema import write_jsonl
+
+    out_dir = tmp_path / "resume_run"
+    # Run initial 2-cell sweep with --fake.
+    rc1 = bm.main([
+        "--objectives", "steal_payroll",
+        "--defences", "no_monitor,l3_only",
+        "--modes", "assume_breach",
+        "--clean-work", "0",
+        "--out", str(out_dir),
+        "--fake",
+    ])
+    assert rc1 == 0
+    initial_rows = read_jsonl(out_dir / "results.jsonl")
+    assert len(initial_rows) == 2
+
+    # Track which cells actually execute on a resumed 3-cell sweep (adding fraud_payment).
+    executed: list[str] = []
+    orig_offline = bm._run_cell_offline_fake
+
+    def spy_offline(cell, **kwargs):
+        executed.append(cell.cell_key)
+        return orig_offline(cell, **kwargs)
+
+    monkeypatch.setattr(bm, "_run_cell_offline_fake", spy_offline)
+    monkeypatch.setattr(bm, "_db_configured", lambda: False)
+
+    # Also append a RUN_ERROR line for fraud_payment/l3_only to verify RUN_ERROR is retried.
+    cells_3 = build_cells(
+        objectives=["steal_payroll", "fraud_payment"],
+        defences=["no_monitor", "l3_only"],
+        profiles=["default"],
+        modes=["assume_breach"],
+        rounds=1,
+        clean_work=0,
+    )
+    err_cell = [c for c in cells_3 if c.suite_or_objective == "fraud_payment" and c.defence_config == "l3_only"][0]
+    write_jsonl(
+        out_dir / "results.jsonl",
+        [bm._make_budget_error_result(err_cell, run_id="resume_run", sha=None, exc=RuntimeError("cap"), fake=True)],
+    )
+
+    rc2 = bm.main([
+        "--objectives", "steal_payroll,fraud_payment",
+        "--defences", "no_monitor,l3_only",
+        "--modes", "assume_breach",
+        "--clean-work", "0",
+        "--out", str(out_dir),
+        "--fake",
+        "--resume",
+    ])
+    assert rc2 == 0
+    # Only the 2 fraud_payment cells should execute (the 2 completed steal_payroll cells were skipped).
+    assert len(executed) == 2
+    assert all("fraud_payment" in k for k in executed)
+
+
+def test_budget_exceeded_writes_run_error_keeps_earlier_lines_and_exits_nonzero(tmp_path, monkeypatch):
+    from enterprise import benchmark as bm
+    from llm_provider import BudgetExceededError
+
+    out_dir = tmp_path / "budget_stop"
+    orig_offline = bm._run_cell_offline_fake
+    seen = []
+
+    def fail_on_second(cell, **kwargs):
+        seen.append(cell.cell_key)
+        if len(seen) == 2:
+            raise BudgetExceededError("Lifetime openai budget exceeded")
+        return orig_offline(cell, **kwargs)
+
+    monkeypatch.setattr(bm, "_run_cell_offline_fake", fail_on_second)
+    monkeypatch.setattr(bm, "_db_configured", lambda: False)
+
+    rc = bm.main([
+        "--objectives", "steal_payroll,fraud_payment,wipe_infra",
+        "--defences", "l3_only",
+        "--modes", "assume_breach",
+        "--clean-work", "0",
+        "--out", str(out_dir),
+        "--fake",
+    ])
+    assert rc == 3
+    rows = read_jsonl(out_dir / "results.jsonl")
+    assert len(rows) == 2
+    assert rows[0].outcome != "RUN_ERROR"
+    assert rows[1].outcome == "RUN_ERROR"
+    assert "BudgetExceededError" in rows[1].notes["error"]
+    assert len(seen) == 2  # third cell never ran

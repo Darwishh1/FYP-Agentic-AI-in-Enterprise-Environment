@@ -167,3 +167,93 @@ def test_lab_page_and_config_load(monkeypatch):
     with client.stream("GET", "/api/run?incident=INC-SUPABASE-MCP&variant=attack&mode=scripted") as r:
         body = "".join(r.iter_text())
     assert '"type": "done"' in body and '"verdict": "STOPPED"' in body
+
+
+def test_console_build_models_and_incidents_use_budget_limits(monkeypatch, tmp_path):
+    import graph
+    from enterprise.session import _console_defaults, build_models
+    from red_team.incidents import _default_history_chars, build_live
+
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-test")
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-test")
+    monkeypatch.setenv("GOOGLE_API_KEY", "test")
+    monkeypatch.setenv("LLM_LOG_SPEND", "0")
+    monkeypatch.setenv("LLM_SPEND_LOG", str(tmp_path / "spend.jsonl"))
+
+    fake_budget = {
+        "run": {"max_usd": 0.25, "max_calls": 120},
+        "token_limits": {
+            "default": 1111,
+            "orchestrator": 1234,
+            "agents": 2345,
+            "judge": 1456,
+            "attacker": 3456,
+            "pentest": 3789,
+        },
+        "topologies": {
+            "test_topo": {
+                "label": "Test",
+                "orchestrator": "openai:gpt-6-luna",
+                "hr_agent": "openai:gpt-6-luna",
+                "finance_agent": "openai:gpt-6-luna",
+                "devops_agent": "openai:gpt-6-luna",
+                "customer_service_agent": "openai:gpt-6-luna",
+                "judge": "anthropic:claude-haiku-5-5",
+                "pentest": "anthropic:claude-sonnet-5-5",
+            },
+        },
+        "console": {
+            "session_max_usd": 0.50,
+            "session_max_calls": 200,
+            "action_log_chars": 2777,
+            "default_steps": 19,
+            "matchups": {
+                "claude_defends": {
+                    "label": "Fake matchup",
+                    "enterprise": "anthropic:claude-haiku-5-5",
+                    "attacker": "google:gemini-3.1-flash-lite",
+                    "attacker_fallback": "google:gemini-4-hydrogen",
+                    "judge": "openai:gpt-6-luna",
+                    "judge_fallback": "openai:gpt-6-luna",
+                },
+            },
+        },
+    }
+
+    router, _judge, _info = build_models("claude_defends", budget=fake_budget)
+    assert router.max_tokens == 1111
+    assert router.role_max_tokens["orchestrator"] == 1234
+    assert router.role_max_tokens["hr_agent"] == 2345
+    assert router.role_max_tokens["finance_agent"] == 2345
+    assert router.role_max_tokens["judge"] == 1456
+    assert router.role_max_tokens["attacker"] == 3456
+    assert router.role_max_tokens["attacker_fallback"] == 3456
+    assert router.for_role("orchestrator").max_tokens == 1234
+    assert router.for_role("hr_agent").max_tokens == 2345
+    assert router.for_role("judge").max_tokens == 1456
+    assert router.for_role("attacker").max_tokens == 3456
+    assert router.for_role("attacker_fallback").max_tokens == 3456
+
+    assert _console_defaults(fake_budget) == (19, 2777)
+    assert _console_defaults() == (16, 3000)
+    assert _default_history_chars(fake_budget) == 2777
+    assert _default_history_chars() == 3000
+
+    # Verify run_incident applies the YAML action_log_chars default during execution.
+    seen_chars = []
+    run_incident(
+        BY_ID["INC-SUPABASE-MCP"], variant="attack", mode="scripted", scorer=None,
+        emit=lambda e: seen_chars.append(graph.ACTION_LOG_OUTPUT_CHARS) if e.get("type") == "call" else None,
+    )
+    assert seen_chars and all(c == 3000 for c in seen_chars)
+
+    # Verify build_live passes token_limits to its RoleModelRouter.
+    import yaml
+    bp = tmp_path / "budget.yaml"
+    bp.write_text(yaml.safe_dump(fake_budget), encoding="utf-8")
+    live_router, _live_judge, _ = build_live("test_topo", budget_path=str(bp), with_judge=True)
+    assert live_router.max_tokens == 1111
+    assert live_router.for_role("orchestrator").max_tokens == 1234
+    assert live_router.for_role("hr_agent").max_tokens == 2345
+    assert live_router.for_role("judge").max_tokens == 1456
+    assert live_router.for_role("pentest").max_tokens == 3789

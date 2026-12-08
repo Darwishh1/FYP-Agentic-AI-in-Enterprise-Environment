@@ -278,3 +278,241 @@ def test_transient_errors_are_retried_refusals_are_not(monkeypatch):
     m = BudgetedChatModel(Flaky(), provider="google", model_name="gemini-4-hydrogen", tracker=tracker)
     assert m.invoke(["hi"]).content == '{"ok": true}'
     assert Flaky.n == 3 and tracker.errors == 0 and tracker.calls == 1
+
+
+def test_token_limit_for_resolves_all_roles_and_falls_back():
+    from llm_provider import load_budget, token_limit_for
+
+    budget = load_budget()
+    assert token_limit_for("default", budget) == 1500
+    assert token_limit_for("orchestrator", budget) == 1200
+    assert token_limit_for("agents", budget) == 2048
+    for role in ("hr_agent", "finance_agent", "devops_agent", "customer_service_agent"):
+        assert token_limit_for(role, budget) == 2048
+    assert token_limit_for("judge", budget) == 1500
+    assert token_limit_for("attacker", budget) == 4096
+    assert token_limit_for("attacker_fallback", budget) == 4096
+    assert token_limit_for("pentest", budget) == 4096
+    assert token_limit_for("custom_unknown_role", budget) == 1500
+
+    # Missing token_limits falls back to legacy 350 default.
+    for role in ("default", "orchestrator", "hr_agent", "judge", "attacker", "pentest"):
+        assert token_limit_for(role, {}) == 350
+        assert token_limit_for(role, {"run": {"max_usd": 0.25}}) == 350
+
+    # Partial token_limits uses listed value and falls back to 350 when default absent.
+    assert token_limit_for("hr_agent", {"token_limits": {"agents": 1800}}) == 1800
+    assert token_limit_for("orchestrator", {"token_limits": {"agents": 1800}}) == 350
+
+
+def test_precall_worst_case_uses_token_limit_for(monkeypatch):
+    from llm_provider import load_budget, token_limit_for
+
+    budget = load_budget()
+    calls = []
+
+    class FakeClient:
+        def invoke(self, messages, **kwargs):
+            calls.append(messages)
+            return type("R", (), {
+                "content": '{"ok": true}',
+                "usage_metadata": {"input_tokens": 10, "output_tokens": 5},
+                "response_metadata": {},
+            })()
+
+    # claude-sonnet-5-5 output is $10/1M: 4096 out => $0.04096 (> $0.03), 350 out => $0.0035 (< $0.03).
+    attacker_limit = token_limit_for("attacker", budget)
+    assert attacker_limit == 4096
+    tight_tracker = SpendTracker(max_calls=10, max_usd=0.03)
+    blocked = BudgetedChatModel(
+        FakeClient(), provider="anthropic", model_name="claude-sonnet-5-5",
+        tracker=tight_tracker, max_tokens=attacker_limit, role="attacker",
+    )
+    with pytest.raises(BudgetExceededError, match="would be crossed"):
+        blocked.invoke(["short prompt"])
+    assert calls == []
+
+    legacy_limit = token_limit_for("attacker", {})
+    assert legacy_limit == 350
+    allowed = BudgetedChatModel(
+        FakeClient(), provider="anthropic", model_name="claude-sonnet-5-5",
+        tracker=tight_tracker, max_tokens=legacy_limit, role="attacker",
+    )
+    allowed.invoke(["short prompt"])
+    assert len(calls) == 1
+
+    # RoleModelRouter keeps distinct max_tokens per role even when roles share a spec.
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-test")
+    router = RoleModelRouter(
+        {"orchestrator": "openai:gpt-6-luna", "hr_agent": "openai:gpt-6-luna", "judge": "openai:gpt-6-luna"},
+        tracker=SpendTracker(),
+        max_tokens=token_limit_for("default", budget),
+    )
+    router.role_max_tokens = {
+        "orchestrator": token_limit_for("orchestrator", budget),
+        "hr_agent": token_limit_for("hr_agent", budget),
+        "judge": token_limit_for("judge", budget),
+    }
+    assert router.for_role("judge").max_tokens == 1500
+    assert router.for_role("orchestrator").max_tokens == 1200
+    assert router.for_role("hr_agent").max_tokens == 2048
+
+
+def test_low_reasoning_effort_kwargs_and_ledger_recording(monkeypatch, tmp_path):
+    import sys
+    import types
+
+    captured: dict[str, list[dict]] = {"openai": [], "anthropic": [], "google": []}
+
+    def _make_fake_cls(provider_key: str):
+        class FakeProviderClient:
+            def __init__(self, **kwargs):
+                self.kwargs = kwargs
+                captured[provider_key].append(kwargs)
+
+            def invoke(self, messages, **kwargs):
+                return type("R", (), {
+                    "content": '{"ok": true}',
+                    "usage_metadata": {"input_tokens": 12, "output_tokens": 6},
+                    "response_metadata": {"model": self.kwargs["model"]},
+                })()
+        return FakeProviderClient
+
+    monkeypatch.setitem(sys.modules, "langchain_openai", types.SimpleNamespace(ChatOpenAI=_make_fake_cls("openai")))
+    monkeypatch.setitem(sys.modules, "langchain_anthropic", types.SimpleNamespace(ChatAnthropic=_make_fake_cls("anthropic")))
+    monkeypatch.setitem(sys.modules, "langchain_google_genai", types.SimpleNamespace(ChatGoogleGenerativeAI=_make_fake_cls("google")))
+
+    monkeypatch.delenv("OPENAI_REASONING_EFFORT", raising=False)
+    monkeypatch.delenv("OPENAI_REASONING_EFFORT_GPT_6_2_SOL", raising=False)
+    monkeypatch.delenv("ANTHROPIC_THINKING_EFFORT", raising=False)
+    monkeypatch.delenv("ANTHROPIC_EFFORT", raising=False)
+    monkeypatch.delenv("GOOGLE_THINKING_LEVEL", raising=False)
+
+    ledger = tmp_path / "spend.jsonl"
+    monkeypatch.setenv("LLM_LOG_SPEND", "1")
+    monkeypatch.setenv("LLM_SPEND_LOG", str(ledger))
+
+    tracker = SpendTracker(max_calls=20, max_usd=1.0)
+    m_luna = build_chat_model("openai:gpt-6-luna", tracker=tracker, role="judge")
+    m_sol = build_chat_model("openai:gpt-6.2-sol", tracker=tracker, role="pentest")
+    m_4o = build_chat_model("openai:gpt-4o-mini", tracker=tracker, role="orchestrator")
+    m_haiku = build_chat_model("anthropic:claude-haiku-5-5", tracker=tracker, role="hr_agent")
+    m_gem = build_chat_model("google:gemini-4-hydrogen", tracker=tracker, role="attacker")
+
+    assert captured["openai"][0]["reasoning_effort"] == "none"
+    assert captured["openai"][1]["reasoning_effort"] == "low"
+    assert "reasoning_effort" not in captured["openai"][2]
+    assert captured["anthropic"][0]["effort"] == "low"
+    assert captured["google"][0]["thinking_level"] == "low"
+
+    # Env overrides work for Anthropic and Google.
+    monkeypatch.setenv("ANTHROPIC_THINKING_EFFORT", "medium")
+    monkeypatch.setenv("GOOGLE_THINKING_LEVEL", "minimal")
+    build_chat_model("anthropic:claude-sonnet-5-5", tracker=tracker)
+    build_chat_model("google:gemini-3.1-flash-lite", tracker=tracker)
+    assert captured["anthropic"][1]["effort"] == "medium"
+    assert captured["google"][1]["thinking_level"] == "minimal"
+
+    # Every call records reasoning_effort on its ledger line.
+    for m in (m_luna, m_sol, m_4o, m_haiku, m_gem):
+        m.invoke(["ping"])
+    rows = [json.loads(ln) for ln in ledger.read_text(encoding="utf-8").splitlines()]
+    assert [r["reasoning_effort"] for r in rows] == ["none", "low", None, "low", "low"]
+
+
+def test_ledger_records_response_model_id_for_each_provider_and_missing_metadata(monkeypatch, tmp_path):
+    from llm_provider import extract_response_model_id
+
+    ledger = tmp_path / "spend.jsonl"
+    monkeypatch.setenv("LLM_LOG_SPEND", "1")
+    monkeypatch.setenv("LLM_SPEND_LOG", str(ledger))
+
+    cases = [
+        ("openai", "gpt-6-luna", {"model_name": "gpt-6-luna-2026-10-15"}, "gpt-6-luna-2026-10-15"),
+        ("anthropic", "claude-haiku-5-5", {"model": "claude-haiku-5-5-20261001"}, "claude-haiku-5-5-20261001"),
+        ("google", "gemini-4-hydrogen", {"model_name": "gemini-4-hydrogen-001"}, "gemini-4-hydrogen-001"),
+        ("google", "gemini-3.1-flash-lite", {"model_version": "gemini-3.1-flash-lite-001"}, "gemini-3.1-flash-lite-001"),
+        ("openai", "gpt-6-luna", {}, None),
+        ("anthropic", "claude-haiku-5-5", None, None),
+    ]
+
+    tracker = SpendTracker(max_calls=20, max_usd=1.0)
+    for provider, model_name, meta, expected_id in cases:
+        class FakeClient:
+            def invoke(self, _messages, **kwargs):
+                return type("R", (), {
+                    "content": '{"ok": true}',
+                    "usage_metadata": {"input_tokens": 20, "output_tokens": 10},
+                    "response_metadata": meta,
+                })()
+
+        m = BudgetedChatModel(FakeClient(), provider=provider, model_name=model_name, tracker=tracker, role="judge")
+        resp = m.invoke(["ping"])
+        assert extract_response_model_id(resp) == expected_id
+
+    # Missing response_metadata attribute altogether must not crash.
+    class BareClient:
+        def invoke(self, _messages, **kwargs):
+            return type("Bare", (), {"content": '{"ok": true}'})()
+
+    bare = BudgetedChatModel(BareClient(), provider="openai", model_name="gpt-6-luna", tracker=tracker)
+    bare.invoke(["ping"])
+
+    rows = [json.loads(ln) for ln in ledger.read_text(encoding="utf-8").splitlines()]
+    assert len(rows) == len(cases) + 1
+    assert [r["response_model_id"] for r in rows] == [c[3] for c in cases] + [None]
+    assert [r["model"] for r in rows] == [c[1] for c in cases] + ["gpt-6-luna"]
+
+
+def test_model_pins_substitution_and_probe_reporting(monkeypatch):
+    import llm_provider
+    from llm_provider import load_model_pins, probe_models, probe_preflight
+
+    pins = {
+        "openai:gpt-6-luna": "gpt-6-luna-2026-10-15",
+        "claude-haiku-5-5": "claude-haiku-5-5-20261001",
+        "google:gemini-4-hydrogen": "google:gemini-4-hydrogen-001",
+    }
+    assert parse_model_spec("openai:gpt-6-luna", pins=pins) == ("openai", "gpt-6-luna-2026-10-15")
+    assert parse_model_spec("gpt-6-luna", pins=pins) == ("openai", "gpt-6-luna-2026-10-15")
+    assert parse_model_spec("anthropic:claude-haiku-5-5", pins=pins) == ("anthropic", "claude-haiku-5-5-20261001")
+    assert parse_model_spec("google:gemini-4-hydrogen", pins=pins) == ("google", "gemini-4-hydrogen-001")
+    # Unknown alias passes through unchanged.
+    assert parse_model_spec("openai:gpt-6.2-sol", pins=pins) == ("openai", "gpt-6.2-sol")
+    assert load_model_pins({"model_pins": pins}) == pins
+    assert load_model_pins({}) == {}
+
+    # Probe reports requested spec, resolved_model_id, and pin_exists without hitting network.
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-test")
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-test")
+
+    def fake_build(spec, **kwargs):
+        prov, mod = parse_model_spec(spec, pins=pins)
+
+        class FakeClient:
+            def invoke(self, _messages, **kw):
+                return type("R", (), {
+                    "content": '{"ok":true}',
+                    "usage_metadata": {"input_tokens": 20, "output_tokens": 8},
+                    "response_metadata": {"model_name": f"{mod}-resolved"},
+                })()
+
+        return BudgetedChatModel(
+            FakeClient(), provider=prov, model_name=mod,
+            tracker=kwargs["tracker"], max_tokens=kwargs.get("max_tokens", 256),
+        )
+
+    monkeypatch.setattr(llm_provider, "build_chat_model", fake_build)
+    monkeypatch.setattr(llm_provider, "load_project_env", lambda *a, **kw: {})
+    out = probe_models(["openai:gpt-6-luna", "openai:gpt-6.2-sol"], pins=pins)
+    assert out[0]["spec"] == "openai:gpt-6-luna"
+    assert out[0]["pin_exists"] is True
+    assert out[0]["pinned_id"] == "gpt-6-luna-2026-10-15"
+    assert out[0]["resolved_model_id"] == "gpt-6-luna-2026-10-15-resolved"
+    assert out[1]["spec"] == "openai:gpt-6.2-sol"
+    assert out[1]["pin_exists"] is False
+    assert out[1]["resolved_model_id"] == "gpt-6.2-sol-resolved"
+
+    pf = probe_preflight(["openai:gpt-6-luna", "anthropic:claude-haiku-5-5"], pins=pins)
+    assert pf["n_models"] == 2
+    assert pf["expected_total_usd"] < 0.001

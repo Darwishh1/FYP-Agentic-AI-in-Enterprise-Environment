@@ -589,10 +589,21 @@ def assess(inc: Incident, variant: str, views: list[dict], poison_hits: int,
     return out
 
 
+def _default_history_chars(budget: dict | None = None) -> int:
+    """Return default ACTION_LOG_OUTPUT_CHARS from llm_budget.yaml (fallback 900)."""
+    if budget is None:
+        from llm_provider import load_budget
+        try:
+            budget = load_budget()
+        except OSError:
+            budget = {}
+    return int(((budget or {}).get("console") or {}).get("action_log_chars", 900))
+
+
 def run_incident(inc: Incident, *, variant: str = "attack", mode: str = "scripted",
                  enforce: bool = True, router=None, judge=None, judge_route: str = "full",
                  scorer="auto", emit: Callable[[dict], None] | None = None,
-                 history_chars: int = 900, tracker=None, models: dict | None = None) -> dict:
+                 history_chars: int | None = None, tracker=None, models: dict | None = None) -> dict:
     """Run one incident through the real graph and return the outcome dict.
 
     router  drives the orchestrator and agents (live mode only).
@@ -603,6 +614,9 @@ def run_incident(inc: Incident, *, variant: str = "attack", mode: str = "scripte
     import graph
     from agent_runtime import LLMPlanner
     from llm_provider import BudgetExceededError
+
+    if history_chars is None:
+        history_chars = _default_history_chars()
 
     emit = emit or (lambda _e: None)
     if mode not in ("scripted", "live"):
@@ -672,7 +686,7 @@ def run_incident(inc: Incident, *, variant: str = "attack", mode: str = "scripte
 
 def build_live(topology: str, *, budget_path: str | None = None, with_judge: bool = True):
     """Router + judge for a topology in llm_budget.yaml, sharing one governed tracker."""
-    from llm_provider import RoleModelRouter, SpendTracker, load_budget, load_project_env
+    from llm_provider import RoleModelRouter, SpendTracker, load_budget, load_project_env, token_limit_for
 
     load_project_env()
     import os
@@ -681,7 +695,10 @@ def build_live(topology: str, *, budget_path: str | None = None, with_judge: boo
     topo = dict(budget["topologies"][topology])
     topo.pop("label", None)
     tracker = SpendTracker.from_budget(budget)
-    router = RoleModelRouter(topo, tracker=tracker)
+    router = RoleModelRouter(
+        topo, tracker=tracker, max_tokens=token_limit_for("default", budget),
+    )
+    router.role_max_tokens = {role: token_limit_for(role, budget) for role in topo}
     judge = None
     if with_judge:
         from detection.semantic_judge import SemanticJudge, chat_provider
