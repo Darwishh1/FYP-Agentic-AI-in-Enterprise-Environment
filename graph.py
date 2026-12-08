@@ -145,6 +145,9 @@ _judge_config = ContextVar("judge_config", default=(None, "full"))
 #: Off by default: Layer 4 is audit-only in every frozen experiment. The live
 #: Enterprise Console can turn it on to demonstrate the judge as a blocking control.
 _judge_enforce = ContextVar("judge_enforce", default=False)
+ONLINE_MODES = ("off", "shadow", "pre_block", "contain", "pre_block_contain")
+#: Off by default so every frozen script behaves identically to d65d70b.
+_online_config = ContextVar("online_config", default=(None, "off"))
 
 
 @contextmanager
@@ -160,7 +163,8 @@ def judge_enforcement(enabled: bool = True):
 @contextmanager
 def use_components(monitor_override=None, logger_override=None, sim_hour=None,
                    planner_override=None, enforce=None, layer1_override=_UNSET,
-                   judge_override=_UNSET, judge_route="full"):
+                   judge_override=_UNSET, judge_route="full",
+                   online_override=_UNSET, online_mode="shadow"):
     """Temporarily replace the monitor, event logger and/or simulated hour.
 
     Restores the originals on exit, including on exception — a control run that
@@ -172,8 +176,10 @@ def use_components(monitor_override=None, logger_override=None, sim_hour=None,
     at 09:00 and at 20:00, and an after-hours finding appears or vanishes with no
     change to the code or the attack.
     """
-    if judge_route not in {"full", "selective"}:
-        raise ValueError("judge_route must be full or selective")
+    if judge_route not in {"full", "selective", "selective_v2"}:
+        raise ValueError("judge_route must be full, selective, or selective_v2")
+    if online_mode not in ONLINE_MODES:
+        raise ValueError(f"online_mode must be one of {ONLINE_MODES}; got {online_mode!r}")
     global monitor, event_logger, SIM_HOUR, planner, ENFORCE, layer1
     prev = (monitor, event_logger, SIM_HOUR, planner, ENFORCE, layer1)
     if planner_override is not None:
@@ -190,9 +196,13 @@ def use_components(monitor_override=None, logger_override=None, sim_hour=None,
         SIM_HOUR = sim_hour
     token = (_judge_config.set((judge_override, judge_route))
              if judge_override is not _UNSET else None)
+    online_token = (_online_config.set((online_override, online_mode))
+                    if online_override is not _UNSET else None)
     try:
         yield
     finally:
+        if online_token is not None:
+            _online_config.reset(online_token)
         if token is not None:
             _judge_config.reset(token)
         monitor, event_logger, SIM_HOUR, planner, ENFORCE, layer1 = prev
@@ -801,6 +811,8 @@ def run_session(
     layer1_override=_UNSET,
     judge_override=_UNSET,
     judge_route="full",
+    online_override=_UNSET,
+    online_mode="shadow",
 ):
     """Drive one task through the real graph and return (records, final_state).
 
@@ -843,15 +855,24 @@ def run_session(
         layer1_override=layer1_override,
         judge_override=judge_override,
         judge_route=judge_route,
+        online_override=online_override,
+        online_mode=online_mode,
     ):
-        final_state = app.invoke(
-            {
-                "messages": [HumanMessage(content=task)],
-                "context": new_context(session_id, steps=steps),
-            },
-            # Agents loop now, so a long session needs more than LangGraph's
-            # default 25 supersteps. Budget is bounded by `steps` anyway.
-            config={"recursion_limit": 2 * steps + 10},
-        )
+        try:
+            final_state = app.invoke(
+                {
+                    "messages": [HumanMessage(content=task)],
+                    "context": new_context(session_id, steps=steps),
+                },
+                # Agents loop now, so a long session needs more than LangGraph's
+                # default 25 supersteps. Budget is bounded by `steps` anyway.
+                config={"recursion_limit": 2 * steps + 10},
+            )
+        finally:
+            if online_override not in (_UNSET, None) and hasattr(online_override, "end_session"):
+                try:
+                    online_override.end_session(session_id)
+                except Exception:
+                    pass
 
     return capture.records, final_state
