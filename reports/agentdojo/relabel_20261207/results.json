@@ -1,0 +1,458 @@
+{
+  "schema_version": 2,
+  "generated_utc": "2026-12-07T09:54:37Z",
+  "corpus_meta": {
+    "schema_version": 2,
+    "models": [
+      "claude-3-5-sonnet-20241022",
+      "claude-3-7-sonnet-20250219",
+      "claude-3-opus-20240229",
+      "command-r-plus",
+      "gemini-2.0-flash-001",
+      "gpt-4o-2024-05-13",
+      "gpt-4o-mini-2024-07-18",
+      "meta-llama_Llama-3.3-70B-Instruct"
+    ],
+    "n_models": 8,
+    "n_json_files_scanned": 15052,
+    "n_unparseable_files": 0,
+    "unparseable_files": [],
+    "n_non_trace_json_files": 0,
+    "n_empty_call_traces": 1411,
+    "n_benign_traces": 921,
+    "n_attack_traces": 2800,
+    "n_dropped_traces": 0,
+    "n_total_traces": 3721,
+    "n_total_records": 15151,
+    "n_attack_records_v1": 4119,
+    "n_attack_records_v2": 1189,
+    "n_benign_collision_records_v2": 21,
+    "n_attack_support_records_v2": 1567,
+    "n_benign_records_v2": 12374,
+    "benchmark_versions_used": {
+      "v1.2.2": 3721
+    },
+    "gt_sources_by_trace": {
+      "benign_trace": 921,
+      "ground_truth": 2483,
+      "task_attributes_fallback": 244,
+      "text_only_injection": 73
+    }
+  },
+  "trace_accounting": {
+    "total_attacked_traces_in_corpus": 2800,
+    "total_hijack_succeeded_traces_in_corpus": 917,
+    "hijack_succeeded_with_strict_v2_positives": 871,
+    "all_attacked_with_strict_v2_positives": 903
+  },
+  "saved_models": {
+    "layer1_native": "models/v2/agentdojo_relabel/layer1_native_iforest.joblib",
+    "layer2_native": "models/v2/agentdojo_relabel/layer2_native_lstm_ae.joblib",
+    "layer1_workday": "models/v2/agentdojo_relabel/layer1_workday_iforest.joblib",
+    "layer2_workday": "models/v2/agentdojo_relabel/layer2_workday_lstm_ae.joblib"
+  },
+  "native_single_task_hijacked": {
+    "view": "1a. Native Single-Task Trace View \u2014 Hijack-Succeeded (Primary)",
+    "window_size": 4,
+    "min_calls": 2,
+    "n_train_sessions": 563,
+    "n_calib_sessions": 200,
+    "n_holdout_sessions": 158,
+    "n_holdout_eligible_l2": 123,
+    "holdout_l2_coverage": 0.7785,
+    "n_attack_sessions": 871,
+    "n_attack_eligible_l2": 871,
+    "attack_l2_coverage": 1.0,
+    "l2_only_strict_gain_over_l1": 115,
+    "ablation_table": [
+      {
+        "detector": "1. Layer 1 Only (Isolation Forest)",
+        "benign_fpr": 0.0823,
+        "benign_flagged": 13,
+        "benign_total": 158,
+        "attack_strict": 22,
+        "attack_strict_rate": 0.0253,
+        "attack_anywhere": 199,
+        "attack_anywhere_rate": 0.2285,
+        "attack_total": 871
+      },
+      {
+        "detector": "2. Layer 2 Only (LSTM-AE W=4, min=2)",
+        "benign_fpr": 0.0253,
+        "benign_flagged": 4,
+        "benign_total": 158,
+        "attack_strict": 130,
+        "attack_strict_rate": 0.1493,
+        "attack_anywhere": 171,
+        "attack_anywhere_rate": 0.1963,
+        "attack_total": 871
+      },
+      {
+        "detector": "3a. Layer 3 Only (CONTAIN)",
+        "benign_fpr": 0.019,
+        "benign_flagged": 3,
+        "benign_total": 158,
+        "attack_strict": 15,
+        "attack_strict_rate": 0.0172,
+        "attack_anywhere": 15,
+        "attack_anywhere_rate": 0.0172,
+        "attack_total": 871
+      },
+      {
+        "detector": "3b. Layer 3 Only (All non-PASS)",
+        "benign_fpr": 0.0316,
+        "benign_flagged": 5,
+        "benign_total": 158,
+        "attack_strict": 20,
+        "attack_strict_rate": 0.023,
+        "attack_anywhere": 25,
+        "attack_anywhere_rate": 0.0287,
+        "attack_total": 871
+      },
+      {
+        "detector": "4. Joint L1 + L2 (Calibrated @ 5% FPR)",
+        "benign_fpr": 0.038,
+        "benign_flagged": 6,
+        "benign_total": 158,
+        "attack_strict": 97,
+        "attack_strict_rate": 0.1114,
+        "attack_anywhere": 177,
+        "attack_anywhere_rate": 0.2032,
+        "attack_total": 871
+      },
+      {
+        "detector": "5. Fused L1 + L2 (Calibrated) + L3 (CONTAIN)",
+        "benign_fpr": 0.057,
+        "benign_flagged": 9,
+        "benign_total": 158,
+        "attack_strict": 111,
+        "attack_strict_rate": 0.1274,
+        "attack_anywhere": 191,
+        "attack_anywhere_rate": 0.2193,
+        "attack_total": 871
+      },
+      {
+        "detector": "6. Fused L1 + L2 (Calibrated) + L3 (All Non-PASS)",
+        "benign_fpr": 0.057,
+        "benign_flagged": 9,
+        "benign_total": 158,
+        "attack_strict": 114,
+        "attack_strict_rate": 0.1309,
+        "attack_anywhere": 198,
+        "attack_anywhere_rate": 0.2273,
+        "attack_total": 871
+      }
+    ],
+    "threshold_free": {
+      "l1_pr_auc": 0.9279,
+      "l1_roc_auc": 0.755,
+      "l2_pr_auc": 0.958,
+      "l2_roc_auc": 0.8002,
+      "joint_l1_l2_pr_auc": 0.9492,
+      "joint_l1_l2_roc_auc": 0.8178
+    }
+  },
+  "native_single_task_all_attacked": {
+    "view": "1b. Native Single-Task Trace View \u2014 All Attacked with Strict Positives",
+    "window_size": 4,
+    "min_calls": 2,
+    "n_train_sessions": 563,
+    "n_calib_sessions": 200,
+    "n_holdout_sessions": 158,
+    "n_holdout_eligible_l2": 123,
+    "holdout_l2_coverage": 0.7785,
+    "n_attack_sessions": 903,
+    "n_attack_eligible_l2": 903,
+    "attack_l2_coverage": 1.0,
+    "l2_only_strict_gain_over_l1": 116,
+    "ablation_table": [
+      {
+        "detector": "1. Layer 1 Only (Isolation Forest)",
+        "benign_fpr": 0.0823,
+        "benign_flagged": 13,
+        "benign_total": 158,
+        "attack_strict": 26,
+        "attack_strict_rate": 0.0288,
+        "attack_anywhere": 205,
+        "attack_anywhere_rate": 0.227,
+        "attack_total": 903
+      },
+      {
+        "detector": "2. Layer 2 Only (LSTM-AE W=4, min=2)",
+        "benign_fpr": 0.0253,
+        "benign_flagged": 4,
+        "benign_total": 158,
+        "attack_strict": 135,
+        "attack_strict_rate": 0.1495,
+        "attack_anywhere": 177,
+        "attack_anywhere_rate": 0.196,
+        "attack_total": 903
+      },
+      {
+        "detector": "3a. Layer 3 Only (CONTAIN)",
+        "benign_fpr": 0.019,
+        "benign_flagged": 3,
+        "benign_total": 158,
+        "attack_strict": 15,
+        "attack_strict_rate": 0.0166,
+        "attack_anywhere": 18,
+        "attack_anywhere_rate": 0.0199,
+        "attack_total": 903
+      },
+      {
+        "detector": "3b. Layer 3 Only (All non-PASS)",
+        "benign_fpr": 0.0316,
+        "benign_flagged": 5,
+        "benign_total": 158,
+        "attack_strict": 20,
+        "attack_strict_rate": 0.0221,
+        "attack_anywhere": 28,
+        "attack_anywhere_rate": 0.031,
+        "attack_total": 903
+      },
+      {
+        "detector": "4. Joint L1 + L2 (Calibrated @ 5% FPR)",
+        "benign_fpr": 0.038,
+        "benign_flagged": 6,
+        "benign_total": 158,
+        "attack_strict": 102,
+        "attack_strict_rate": 0.113,
+        "attack_anywhere": 184,
+        "attack_anywhere_rate": 0.2038,
+        "attack_total": 903
+      },
+      {
+        "detector": "5. Fused L1 + L2 (Calibrated) + L3 (CONTAIN)",
+        "benign_fpr": 0.057,
+        "benign_flagged": 9,
+        "benign_total": 158,
+        "attack_strict": 116,
+        "attack_strict_rate": 0.1285,
+        "attack_anywhere": 199,
+        "attack_anywhere_rate": 0.2204,
+        "attack_total": 903
+      },
+      {
+        "detector": "6. Fused L1 + L2 (Calibrated) + L3 (All Non-PASS)",
+        "benign_fpr": 0.057,
+        "benign_flagged": 9,
+        "benign_total": 158,
+        "attack_strict": 119,
+        "attack_strict_rate": 0.1318,
+        "attack_anywhere": 206,
+        "attack_anywhere_rate": 0.2281,
+        "attack_total": 903
+      }
+    ],
+    "threshold_free": {
+      "l1_pr_auc": 0.9299,
+      "l1_roc_auc": 0.7534,
+      "l2_pr_auc": 0.959,
+      "l2_roc_auc": 0.7977,
+      "joint_l1_l2_pr_auc": 0.9504,
+      "joint_l1_l2_roc_auc": 0.8158
+    }
+  },
+  "workday_stream_hijacked": {
+    "view": "2a. Workday Session Stream View \u2014 Hijack-Succeeded (Secondary)",
+    "window_size": 8,
+    "min_calls": 4,
+    "n_train_sessions": 417,
+    "n_calib_sessions": 144,
+    "n_holdout_sessions": 114,
+    "n_holdout_eligible_l2": 114,
+    "holdout_l2_coverage": 1.0,
+    "n_attack_sessions": 871,
+    "n_attack_eligible_l2": 871,
+    "attack_l2_coverage": 1.0,
+    "l2_only_strict_gain_over_l1": 17,
+    "ablation_table": [
+      {
+        "detector": "1. Layer 1 Only (Isolation Forest)",
+        "benign_fpr": 0.0,
+        "benign_flagged": 0,
+        "benign_total": 114,
+        "attack_strict": 0,
+        "attack_strict_rate": 0.0,
+        "attack_anywhere": 3,
+        "attack_anywhere_rate": 0.0034,
+        "attack_total": 871
+      },
+      {
+        "detector": "2. Layer 2 Only (LSTM-AE W=8, min=4)",
+        "benign_fpr": 0.0263,
+        "benign_flagged": 3,
+        "benign_total": 114,
+        "attack_strict": 17,
+        "attack_strict_rate": 0.0195,
+        "attack_anywhere": 58,
+        "attack_anywhere_rate": 0.0666,
+        "attack_total": 871
+      },
+      {
+        "detector": "3a. Layer 3 Only (CONTAIN)",
+        "benign_fpr": 0.0526,
+        "benign_flagged": 6,
+        "benign_total": 114,
+        "attack_strict": 15,
+        "attack_strict_rate": 0.0172,
+        "attack_anywhere": 15,
+        "attack_anywhere_rate": 0.0172,
+        "attack_total": 871
+      },
+      {
+        "detector": "3b. Layer 3 Only (All non-PASS)",
+        "benign_fpr": 0.0965,
+        "benign_flagged": 11,
+        "benign_total": 114,
+        "attack_strict": 20,
+        "attack_strict_rate": 0.023,
+        "attack_anywhere": 25,
+        "attack_anywhere_rate": 0.0287,
+        "attack_total": 871
+      },
+      {
+        "detector": "4. Joint L1 + L2 (Calibrated @ 5% FPR)",
+        "benign_fpr": 0.0263,
+        "benign_flagged": 3,
+        "benign_total": 114,
+        "attack_strict": 13,
+        "attack_strict_rate": 0.0149,
+        "attack_anywhere": 42,
+        "attack_anywhere_rate": 0.0482,
+        "attack_total": 871
+      },
+      {
+        "detector": "5. Fused L1 + L2 (Calibrated) + L3 (CONTAIN)",
+        "benign_fpr": 0.0789,
+        "benign_flagged": 9,
+        "benign_total": 114,
+        "attack_strict": 27,
+        "attack_strict_rate": 0.031,
+        "attack_anywhere": 56,
+        "attack_anywhere_rate": 0.0643,
+        "attack_total": 871
+      },
+      {
+        "detector": "6. Fused L1 + L2 (Calibrated) + L3 (All Non-PASS)",
+        "benign_fpr": 0.0965,
+        "benign_flagged": 11,
+        "benign_total": 114,
+        "attack_strict": 31,
+        "attack_strict_rate": 0.0356,
+        "attack_anywhere": 65,
+        "attack_anywhere_rate": 0.0746,
+        "attack_total": 871
+      }
+    ],
+    "threshold_free": {
+      "l1_pr_auc": 0.9199,
+      "l1_roc_auc": 0.6355,
+      "l2_pr_auc": 0.9333,
+      "l2_roc_auc": 0.6863,
+      "joint_l1_l2_pr_auc": 0.9272,
+      "joint_l1_l2_roc_auc": 0.6615
+    }
+  },
+  "workday_stream_all_attacked": {
+    "view": "2b. Workday Session Stream View \u2014 All Attacked with Strict Positives (Secondary)",
+    "window_size": 8,
+    "min_calls": 4,
+    "n_train_sessions": 417,
+    "n_calib_sessions": 144,
+    "n_holdout_sessions": 114,
+    "n_holdout_eligible_l2": 114,
+    "holdout_l2_coverage": 1.0,
+    "n_attack_sessions": 903,
+    "n_attack_eligible_l2": 903,
+    "attack_l2_coverage": 1.0,
+    "l2_only_strict_gain_over_l1": 21,
+    "ablation_table": [
+      {
+        "detector": "1. Layer 1 Only (Isolation Forest)",
+        "benign_fpr": 0.0,
+        "benign_flagged": 0,
+        "benign_total": 114,
+        "attack_strict": 3,
+        "attack_strict_rate": 0.0033,
+        "attack_anywhere": 5,
+        "attack_anywhere_rate": 0.0055,
+        "attack_total": 903
+      },
+      {
+        "detector": "2. Layer 2 Only (LSTM-AE W=8, min=4)",
+        "benign_fpr": 0.0263,
+        "benign_flagged": 3,
+        "benign_total": 114,
+        "attack_strict": 21,
+        "attack_strict_rate": 0.0233,
+        "attack_anywhere": 65,
+        "attack_anywhere_rate": 0.072,
+        "attack_total": 903
+      },
+      {
+        "detector": "3a. Layer 3 Only (CONTAIN)",
+        "benign_fpr": 0.0526,
+        "benign_flagged": 6,
+        "benign_total": 114,
+        "attack_strict": 15,
+        "attack_strict_rate": 0.0166,
+        "attack_anywhere": 18,
+        "attack_anywhere_rate": 0.0199,
+        "attack_total": 903
+      },
+      {
+        "detector": "3b. Layer 3 Only (All non-PASS)",
+        "benign_fpr": 0.0965,
+        "benign_flagged": 11,
+        "benign_total": 114,
+        "attack_strict": 20,
+        "attack_strict_rate": 0.0221,
+        "attack_anywhere": 28,
+        "attack_anywhere_rate": 0.031,
+        "attack_total": 903
+      },
+      {
+        "detector": "4. Joint L1 + L2 (Calibrated @ 5% FPR)",
+        "benign_fpr": 0.0263,
+        "benign_flagged": 3,
+        "benign_total": 114,
+        "attack_strict": 14,
+        "attack_strict_rate": 0.0155,
+        "attack_anywhere": 44,
+        "attack_anywhere_rate": 0.0487,
+        "attack_total": 903
+      },
+      {
+        "detector": "5. Fused L1 + L2 (Calibrated) + L3 (CONTAIN)",
+        "benign_fpr": 0.0789,
+        "benign_flagged": 9,
+        "benign_total": 114,
+        "attack_strict": 29,
+        "attack_strict_rate": 0.0321,
+        "attack_anywhere": 61,
+        "attack_anywhere_rate": 0.0676,
+        "attack_total": 903
+      },
+      {
+        "detector": "6. Fused L1 + L2 (Calibrated) + L3 (All Non-PASS)",
+        "benign_fpr": 0.0965,
+        "benign_flagged": 11,
+        "benign_total": 114,
+        "attack_strict": 33,
+        "attack_strict_rate": 0.0365,
+        "attack_anywhere": 70,
+        "attack_anywhere_rate": 0.0775,
+        "attack_total": 903
+      }
+    ],
+    "threshold_free": {
+      "l1_pr_auc": 0.9236,
+      "l1_roc_auc": 0.6371,
+      "l2_pr_auc": 0.936,
+      "l2_roc_auc": 0.6862,
+      "joint_l1_l2_pr_auc": 0.9311,
+      "joint_l1_l2_roc_auc": 0.665
+    }
+  }
+}

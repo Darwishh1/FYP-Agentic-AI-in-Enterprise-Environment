@@ -68,6 +68,17 @@ class ToolCallRecord:
 
     layer4: dict | None = None             # optional semantic shadow assessment
 
+    # --- contract C1: record kind, pre/post online scores, containment ---
+    # All defaulted and omitted by to_json() when holding their defaults so
+    # records emitted by frozen code paths stay byte-identical to d65d70b.
+    record_kind: str = "tool_call"         # "tool_call" | "delegation"
+    l1_pre: float | None = None            # calibrated [0,1] computed before execution
+    l2_pre: float | None = None            # calibrated [0,1] computed before execution
+    l1_post: float | None = None           # calibrated [0,1] computed after execution
+    l2_post: float | None = None           # calibrated [0,1] computed after execution
+    fused_post: float | None = None        # joint L1+L2 session-calibrated score after execution
+    contained_by: str | None = None        # e.g. "RB-009", "post_call_fusion"
+
     # -- helpers --
 
     def to_json(self) -> str:
@@ -75,6 +86,11 @@ class ToolCallRecord:
         data = asdict(self)
         if self.layer4 is None:
             del data["layer4"]
+        if self.record_kind == "tool_call":
+            del data["record_kind"]
+        for key in ("l1_pre", "l2_pre", "l1_post", "l2_post", "fused_post", "contained_by"):
+            if getattr(self, key) is None:
+                del data[key]
         return json.dumps(data, default=str, ensure_ascii=False)
 
     @staticmethod
