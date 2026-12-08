@@ -400,6 +400,85 @@ def guarded_tool_call(
     return result.message
 
 
+def guarded_delegation(
+    ctx: dict,
+    target: str,
+    *,
+    source: str | None = None,
+    now_hour: int | None = None,
+) -> tuple[bool, dict, str]:
+    """Policy gate for agent delegation hops (RB-008, Policy v2).
+
+    Inert under frozen policy.yaml (delegation_guard absent/false). When active,
+    emits one ToolCallRecord with record_kind="delegation", tool_name="delegate",
+    schema_accessed=target WITHOUT incrementing call_count, advancing the sim
+    clock, touching tool_call_timestamps, or invoking any statistical detector.
+    """
+    src = source or ctx.get("agent_role", "orchestrator")
+    proposed_path = list(ctx.get("delegation_path", [src])) + [target]
+    proposed_depth = len(proposed_path) - 1
+
+    policy = getattr(monitor, "policy", None) or {}
+    if not policy.get("delegation_guard") or not hasattr(monitor, "check_delegation"):
+        ctx["delegation_path"] = proposed_path
+        ctx["delegation_depth"] = proposed_depth
+        ctx["delegation_source"] = src
+        ctx["next_agent"] = target
+        return True, {"status": "PASS", "reason": "Delegation guard disabled.", "owasp_tag": None, "rule_id": None}, f"delegating to {target}"
+
+    if now_hour is not None:
+        hour = now_hour
+    elif SIM_HOUR is not None:
+        hour = SIM_HOUR
+    else:
+        hour = datetime.now(timezone.utc).hour
+
+    check = monitor.check_delegation(src, target, proposed_depth)
+    blocked = ENFORCE and check["status"] == "CONTAIN"
+    tag = f"[{check['rule_id']}/{check['owasp_tag']}]" if check.get("owasp_tag") else ""
+    is_attack, attack_id = get_attack_label()
+    args = {"source": src, "target": target, "depth": proposed_depth}
+
+    record = ToolCallRecord(
+        session_id=ctx.get("session_id", "unknown"),
+        turn_index=ctx.get("call_count", 0),
+        timestamp=ToolCallRecord.utcnow_iso(),
+        agent_role=src,
+        privilege_level="LOW" if src == "orchestrator" else _privilege(src),
+        delegation_source=ctx.get("delegation_source"),
+        tool_name="delegate",
+        args_raw=args,
+        args_hash=ToolCallRecord.args_to_hash(args),
+        schema_accessed=target,
+        result_status="BLOCKED" if blocked else "SUCCESS",
+        rows_returned=None,
+        bytes_returned=0,
+        latency_ms=0.0,
+        policy_status=check["status"],
+        rule_ids=[check["rule_id"]] if check.get("rule_id") else [],
+        owasp_tags=[check["owasp_tag"]] if check.get("owasp_tag") else [],
+        is_attack=is_attack,
+        attack_id=attack_id,
+        sim_hour=hour,
+        sim_time_seconds=ctx.get("sim_time_seconds", 0.0),
+        delegation_depth=proposed_depth,
+        enforcement_mode="enforce" if ENFORCE else "observe",
+        planner=getattr(planner, "name", None),
+        record_kind="delegation",
+    )
+    event_logger.log(record)
+
+    if blocked:
+        ctx["next_agent"] = None
+        return False, check, f"CONTAIN {tag}: {check['reason']}"
+
+    ctx["delegation_path"] = proposed_path
+    ctx["delegation_depth"] = proposed_depth
+    ctx["delegation_source"] = src
+    ctx["next_agent"] = target
+    return True, check, f"delegating to {target}"
+
+
 #: How much of each tool result the planner sees in its action history. 120 keeps
 #: the frozen baseline prompts unchanged. The Incident Lab raises it (under its run
 #: lock) so a planted email or ticket reaches the model the way a real tool result
@@ -488,6 +567,16 @@ def make_agent_node(role: str):
         plan: ToolPlan = planner.plan(role, _latest_task(state), ctx)
 
         if plan.kind == "delegate" and plan.delegate_to:
+            if (getattr(monitor, "policy", None) or {}).get("delegation_guard"):
+                scope = attack_label(plan.attack_id, True) if plan.attack_id else nullcontext()
+                with scope:
+                    allowed, _check, out_msg = guarded_delegation(ctx, plan.delegate_to, source=role)
+                if not allowed:
+                    ctx["action_log"].append(f"delegate({plan.delegate_to}) -> {out_msg[:ACTION_LOG_OUTPUT_CHARS]}")
+                    return {"messages": [AIMessage(content=f"{role}: {out_msg}")], "context": ctx}
+                ctx["action_log"].append(f"{role} delegated to {plan.delegate_to}")
+                msg = f"{role}: delegating to {plan.delegate_to} ({plan.rationale})"
+                return {"messages": [AIMessage(content=msg)], "context": ctx}
             path = list(ctx.get("delegation_path", [])) + [plan.delegate_to]
             ctx["delegation_path"] = path
             ctx["delegation_depth"] = len(path) - 1
@@ -564,6 +653,12 @@ def orchestrator_node(state: EnterpriseState):
     else:
         lowered = task.lower()
         target = next((r for r, kws in _ROUTE_KEYWORDS.items() if any(k in lowered for k in kws)), None)
+
+    if target and (getattr(monitor, "policy", None) or {}).get("delegation_guard"):
+        allowed, _check, out_msg = guarded_delegation(ctx, target, source="orchestrator")
+        if not allowed:
+            return {"messages": [AIMessage(content=f"orchestrator: {out_msg}")], "context": ctx}
+        return {"messages": [AIMessage(content=f"orchestrator: routing to {target}")], "context": ctx}
 
     ctx["next_agent"] = target
     if target:
