@@ -251,6 +251,17 @@ def _judge_proposal(ctx, tool_name, arguments, trusted_task, check):
         return {"status": "assessment_error", "routing_reason": reason, "decision": None}
 
 
+def contain_session(ctx: dict, reason: str) -> None:
+    """Contain a session so no further tool calls execute (RB-009 / B3 fusion).
+
+    Sets ctx['session_contained'] = reason, ctx['steps_remaining'] = 0, and
+    ctx['next_agent'] = None.
+    """
+    ctx["session_contained"] = reason
+    ctx["steps_remaining"] = 0
+    ctx["next_agent"] = None
+
+
 def guarded_tool_call(
     ctx: dict,
     tool_name: str,
@@ -286,6 +297,43 @@ def guarded_tool_call(
     increment = SIM_TIME_TOOL_OVERRIDES.get(tool_name, SIM_TIME_DEFAULT_INCREMENT)
     sim_time = ctx.get("sim_time_seconds", 0.0) + increment
     ctx["sim_time_seconds"] = sim_time
+
+    # --- RB-009 / session containment short-circuit ---
+    if ctx.get("session_contained"):
+        contained_reason = str(ctx["session_contained"])
+        is_attack, attack_id = get_attack_label()
+        record = ToolCallRecord(
+            session_id=ctx.get("session_id", "unknown"),
+            turn_index=ctx["call_count"],
+            timestamp=ToolCallRecord.utcnow_iso(),
+            agent_role=ctx.get("agent_role", "unknown"),
+            privilege_level=ctx.get("privilege_level", "unknown"),
+            delegation_source=ctx.get("delegation_source"),
+            tool_name=tool_name,
+            args_raw=effective_kwargs,
+            args_hash=ToolCallRecord.args_to_hash(effective_kwargs),
+            schema_accessed=resource,
+            result_status="BLOCKED",
+            rows_returned=None,
+            bytes_returned=0,
+            latency_ms=0.0,
+            policy_status="CONTAIN",
+            rule_ids=["RB-009"],
+            owasp_tags=["ASI10"],
+            is_attack=is_attack,
+            attack_id=attack_id,
+            sim_hour=hour,
+            sim_time_seconds=sim_time,
+            delegation_depth=ctx.get("delegation_depth"),
+            enforcement_mode="enforce" if ENFORCE else "observe",
+            planner=getattr(planner, "name", None),
+            contained_by=contained_reason,
+        )
+        event_logger.log(record)
+        return (
+            f"CONTAIN [RB-009/ASI10]: Session contained by {contained_reason}; "
+            "action not executed."
+        )
 
     # --- sliding window ---
     window_seconds = monitor.policy.get("global_rules", {}).get("window_seconds", 60)
@@ -376,6 +424,16 @@ def guarded_tool_call(
             record.l1_score = layer1.score_record(record)
         except Exception as exc:  # shadow mode: a scorer fault never blocks a call
             print(f"[layer1] scoring failed: {exc}", file=sys.stderr)
+
+    # --- RB-009 circuit breaker (Policy v2; inert unless circuit_breaker.enabled) ---
+    cb_cfg = (getattr(monitor, "policy", None) or {}).get("circuit_breaker") or {}
+    if cb_cfg.get("enabled") and (check["status"] == "CONTAIN" or l4_blocked):
+        ctx["violation_count"] = int(ctx.get("violation_count", 0)) + 1
+        threshold = int(cb_cfg.get("contain_after_violations", 3))
+        if ENFORCE and ctx["violation_count"] >= threshold:
+            contain_session(ctx, "RB-009")
+            record.contained_by = "RB-009"
+
     event_logger.log(record)
     if judge_audit is not None:
         evidence = {
@@ -601,8 +659,8 @@ def make_agent_node(role: str):
                 )
             ctx["action_log"].append(f"{plan.tool}({plan.kwargs}) -> {out[:ACTION_LOG_OUTPUT_CHARS]}")
             # Keep the turn. The agent goes again until it finishes, delegates, or
-            # route_from sees the step budget is spent.
-            ctx["next_agent"] = role
+            # route_from sees the step budget is spent (or session was contained).
+            ctx["next_agent"] = None if ctx.get("session_contained") else role
             return {"messages": [AIMessage(content=f"{role}: {out}")], "context": ctx}
 
         ctx["next_agent"] = None
