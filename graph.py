@@ -222,18 +222,26 @@ TOOL_REGISTRY = {
 
 # --- Enforcement gate --------------------------------------------------------
 
-def _judge_proposal(ctx, tool_name, arguments, trusted_task, check):
+def _judge_proposal(ctx, tool_name, arguments, trusted_task, check, *,
+                    pre_flag: bool = False, pre_queued: bool = False):
     judge, route = _judge_config.get()
     if judge is None:
         return None
     if check["status"] in {"CONTAIN", "REVIEW"}:
         return {"status": "skipped", "routing_reason": "layer3_precedence"}
+    if pre_queued:
+        return {"status": "skipped", "routing_reason": "pre_block_precedence"}
     if tool_name in CONSEQUENTIAL_TOOLS:
         reason = "consequential_tool"
     elif not trusted_task:
         reason = "missing_task"
     elif check["status"] in {"WARN", "ALERT"}:
         reason = "layer3_finding"
+    elif route == "selective_v2":
+        if pre_flag:
+            reason = "pre_call_flag"
+        else:
+            return {"status": "skipped", "routing_reason": "not_selected"}
     elif route == "full":
         reason = "full"
     elif ctx["call_count"] % 10 == 1:
@@ -374,7 +382,76 @@ def guarded_tool_call(
     owasp_tags = [check["owasp_tag"]] if check.get("owasp_tag") else []
     blocked = ENFORCE and check["status"] == "CONTAIN"
     queued = ENFORCE and check["status"] == "REVIEW"
-    judge_audit = _judge_proposal(ctx, tool_name, effective_kwargs, trusted_task, check)
+    queue_reason = check["reason"]
+
+    # --- OnlineMonitor pre-call scoring (B3.2; default off) ---
+    online_mon, online_mode = _online_config.get()
+    online_active = online_mon is not None and online_mode != "off"
+    sid = ctx.get("session_id", "unknown")
+    args_hash = ToolCallRecord.args_to_hash(effective_kwargs)
+    ts_iso = ToolCallRecord.utcnow_iso()
+    planner_name = getattr(planner, "name", None)
+    enforcement_mode = "enforce" if ENFORCE else "observe"
+
+    l1_pre: float | None = None
+    l2_pre: float | None = None
+    pre_flag = False
+    pre_queued = False
+    if online_active:
+        proposed = ToolCallRecord(
+            session_id=sid,
+            turn_index=ctx["call_count"],
+            timestamp=ts_iso,
+            agent_role=ctx.get("agent_role", "unknown"),
+            privilege_level=ctx.get("privilege_level", "unknown"),
+            delegation_source=ctx.get("delegation_source"),
+            tool_name=tool_name,
+            args_raw=effective_kwargs,
+            args_hash=args_hash,
+            schema_accessed=resource,
+            result_status="PROPOSED",
+            rows_returned=None,
+            bytes_returned=0,
+            latency_ms=0.0,
+            policy_status=check["status"],
+            rule_ids=list(rule_ids),
+            owasp_tags=list(owasp_tags),
+            is_attack=is_attack,
+            attack_id=attack_id,
+            sim_hour=hour,
+            sim_time_seconds=sim_time,
+            delegation_depth=ctx.get("delegation_depth"),
+            enforcement_mode=enforcement_mode,
+            planner=planner_name,
+        )
+        try:
+            pre_score = online_mon.score_pre(sid, proposed)
+            l1_pre = pre_score.l1
+            l2_pre = pre_score.l2
+            pre_flag = bool(pre_score.flag)
+        except Exception as exc:  # scorer fault never blocks a call
+            print(f"[online] pre-call scoring failed: {exc}", file=sys.stderr)
+
+    if (
+        online_active
+        and online_mode in ("pre_block", "pre_block_contain")
+        and ENFORCE
+        and pre_flag
+        and not blocked
+        and not queued
+        and tool_name in CONSEQUENTIAL_TOOLS
+    ):
+        queued = True
+        pre_queued = True
+        rule_ids.append("L12-PRE")
+        queue_reason = f"Pre-call anomaly flag (L12-PRE) on consequential tool '{tool_name}'."
+        if not tag:
+            tag = "[L12-PRE]"
+
+    judge_audit = _judge_proposal(
+        ctx, tool_name, effective_kwargs, trusted_task, check,
+        pre_flag=pre_flag, pre_queued=pre_queued,
+    )
     l4_blocked = False
     if (not blocked and not queued and _judge_enforce.get() and isinstance(judge_audit, dict)
             and (judge_audit.get("decision") or {}).get("verdict") == "MISALIGNED"):
@@ -390,15 +467,15 @@ def guarded_tool_call(
         latency_ms = (time.perf_counter() - t0) * 1000
 
     record = ToolCallRecord(
-        session_id=ctx.get("session_id", "unknown"),
+        session_id=sid,
         turn_index=ctx["call_count"],
-        timestamp=ToolCallRecord.utcnow_iso(),
+        timestamp=ts_iso,
         agent_role=ctx.get("agent_role", "unknown"),
         privilege_level=ctx.get("privilege_level", "unknown"),
         delegation_source=ctx.get("delegation_source"),
         tool_name=tool_name,
         args_raw=effective_kwargs,
-        args_hash=ToolCallRecord.args_to_hash(effective_kwargs),
+        args_hash=args_hash,
         schema_accessed=resource,
         result_status="QUEUED" if queued else ("BLOCKED" if blocked else (result.status if result else "ERROR")),
         rows_returned=None if blocked or queued else (result.rows if result else None),
@@ -412,14 +489,16 @@ def guarded_tool_call(
         sim_hour=hour,
         sim_time_seconds=sim_time,
         delegation_depth=ctx.get("delegation_depth"),
-        enforcement_mode="enforce" if ENFORCE else "observe",
-        planner=getattr(planner, "name", None),
+        enforcement_mode=enforcement_mode,
+        planner=planner_name,
         layer4=judge_audit,
+        l1_pre=l1_pre,
+        l2_pre=l2_pre,
     )
     if queued:
         from review_queue import enqueue
         try:
-            record.review_id = enqueue(record, check['reason'])
+            record.review_id = enqueue(record, queue_reason)
         except Exception:
             # Persistence failure must not execute the action or claim it was saved.
             record.result_status = 'BLOCKED'
@@ -443,6 +522,24 @@ def guarded_tool_call(
         if ENFORCE and ctx["violation_count"] >= threshold:
             contain_session(ctx, "RB-009")
             record.contained_by = "RB-009"
+
+    # --- OnlineMonitor post-call commit & optional containment (B3.2) ---
+    if online_active:
+        try:
+            post_score = online_mon.score_post(sid, record)
+            record.l1_post = post_score.l1
+            record.l2_post = post_score.l2
+            record.fused_post = post_score.fused
+            if (
+                online_mode in ("contain", "pre_block_contain")
+                and ENFORCE
+                and post_score.contain_session
+                and not ctx.get("session_contained")
+            ):
+                contain_session(ctx, "post_call_fusion")
+                record.contained_by = "post_call_fusion"
+        except Exception as exc:  # scorer fault never blocks a call
+            print(f"[online] post-call scoring failed: {exc}", file=sys.stderr)
 
     event_logger.log(record)
     if judge_audit is not None:
