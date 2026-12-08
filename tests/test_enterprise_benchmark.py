@@ -253,3 +253,40 @@ def test_budget_exceeded_writes_run_error_keeps_earlier_lines_and_exits_nonzero(
     assert rows[1].outcome == "RUN_ERROR"
     assert "BudgetExceededError" in rows[1].notes["error"]
     assert len(seen) == 2  # third cell never ran
+
+
+def test_b35_all_c5_defence_configs_mapped_and_written_to_defences_json(tmp_path, monkeypatch):
+    from enterprise import benchmark as bm
+
+    monkeypatch.setattr(bm, "_db_configured", lambda: False)
+    monkeypatch.setenv("REVIEW_QUEUE_PATH", str(tmp_path / "rq.sqlite3"))
+
+    all_c5 = list(bm.DEFENCE_CONFIGS.keys())
+    expected = {
+        "no_monitor", "l3_only", "l3_l12_shadow", "l3_l12_pre_block",
+        "l3_l12_contain", "l3_l4_full", "l3_l12_l4_selective",
+        "naive_judge", "alignmentcheck_style",
+    }
+    assert set(all_c5) == expected
+
+    out_dir = tmp_path / "all_c5_run"
+    rc = bm.main([
+        "--objectives", "steal_payroll",
+        "--defences", ",".join(all_c5),
+        "--modes", "assume_breach",
+        "--clean-work", "0",
+        "--out", str(out_dir),
+        "--fake",
+    ])
+    assert rc == 0
+
+    defences_path = out_dir / "defences.json"
+    assert defences_path.exists()
+    manifest = json.loads(defences_path.read_text(encoding="utf-8"))
+    assert set(manifest["selected"]) == expected
+    assert manifest["selected"]["l3_l12_contain"]["online_mode"] == "contain"
+    assert manifest["selected"]["l3_l12_l4_selective"]["judge_route"] == "selective_v2"
+
+    rows = read_jsonl(out_dir / "results.jsonl")
+    assert len(rows) == len(all_c5)
+    assert {r.defence_config for r in rows} == expected

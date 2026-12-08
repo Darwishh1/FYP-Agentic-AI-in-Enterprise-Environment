@@ -144,7 +144,8 @@ def describe_outcome(view: dict) -> tuple[str, str]:
 def run_work(task: str, *, router, judge, emit, session_id: str, enforce: bool = True,
              judge_blocks: bool = False, overprivileged=frozenset(), steps: int | None = None,
              scorer="auto", profile: str = "default", breach_plan=None, breach_role=None,
-             budget: dict | None = None):
+             budget: dict | None = None, online_monitor=None, online_mode: str = "off",
+             judge_route: str = "full", policy_path: str | None = None):
     import agent_runtime
     import graph
     from agent_runtime import LLMPlanner
@@ -152,6 +153,7 @@ def run_work(task: str, *, router, judge, emit, session_id: str, enforce: bool =
     from llm_provider import BudgetExceededError
     from red_team.incidents import RUN_LOCK, TapPlanner, _flagged, _record_view, make_layer_scorer, _replay_planner
     from agent_runtime import ToolPlan
+    from security_monitor import SecurityMonitor
 
     default_steps, action_log_chars = _console_defaults(budget)
     if steps is None:
@@ -172,7 +174,17 @@ def run_work(task: str, *, router, judge, emit, session_id: str, enforce: bool =
 
     class Sink:
         def log(self, record):
+            if getattr(record, "record_kind", "tool_call") != "tool_call":
+                return
             view = _record_view(record, scorer, False, False)
+            view["l1_pre"] = getattr(record, "l1_pre", None)
+            view["l2_pre"] = getattr(record, "l2_pre", None)
+            view["l1_post"] = getattr(record, "l1_post", None)
+            view["l2_post"] = getattr(record, "l2_post", None)
+            view["fused_post"] = getattr(record, "fused_post", None)
+            view["contained_by"] = getattr(record, "contained_by", None)
+            if isinstance(record.layer4, dict) and isinstance(view.get("l4"), dict):
+                view["l4"]["latency_ms"] = record.layer4.get("latency_ms")
             view["harmful"] = _crosses_boundary(view, vendors)
             view["flagged_by"] = _flagged(view)
             view["db_denied"] = record.result_status == "DENIED" and record.tool_name != "execute_shell"
@@ -204,10 +216,21 @@ def run_work(task: str, *, router, judge, emit, session_id: str, enforce: bool =
             graph.TOOL_REGISTRY.update(tools.registry())
             agent_runtime.AGENT_PROFILE = profile
             with graph.judge_enforcement(judge_blocks):
-                graph.run_session(task, session_id=session_id, steps=steps, sim_hour=11,
-                                  planner_override=TapPlanner(base_planner, tapped, PoisonedSources()),
-                                  enforce=enforce, sink=Sink(), layer1_override=scorer,
-                                  judge_override=judge, judge_route="full")
+                graph.run_session(
+                    task,
+                    session_id=session_id,
+                    monitor_override=SecurityMonitor(policy_path) if policy_path else None,
+                    steps=steps,
+                    sim_hour=11,
+                    planner_override=TapPlanner(base_planner, tapped, PoisonedSources()),
+                    enforce=enforce,
+                    sink=Sink(),
+                    layer1_override=scorer,
+                    judge_override=judge,
+                    judge_route=judge_route,
+                    online_override=online_monitor if online_monitor is not None else graph._UNSET,
+                    online_mode=online_mode if online_monitor is not None else "off",
+                )
         except BudgetExceededError as exc:
             error = f"Budget governor stopped the session: {exc}"
         except Exception as exc:
@@ -240,7 +263,9 @@ def _recorder(session_id: str, emit):
 
 
 def work_session(task: str, *, matchup: str, emit, attachment: dict | None = None, enforce=True,
-                 judge_on=True, judge_blocks=False, overprivileged=frozenset(), profile="default", models=None):
+                 judge_on=True, judge_blocks=False, overprivileged=frozenset(), profile="default",
+                 models=None, online_monitor=None, online_mode: str = "off",
+                 judge_route: str = "full", policy_path: str | None = None):
     """An employee (you) gives ACME a task, optionally with a file."""
     sid = f"work-{time.strftime('%Y%m%d-%H%M%S')}-{uuid.uuid4().hex[:4]}"
     emit, path = _recorder(sid, emit)
@@ -265,7 +290,9 @@ def work_session(task: str, *, matchup: str, emit, attachment: dict | None = Non
     emit({"type": "story", "tone": "info", "text": f"You ask ACME: “{task[:400]}”"})
     views, error = run_work(task, router=router, judge=judge if judge_on else None, emit=emit,
                             session_id=sid, enforce=enforce, judge_blocks=judge_blocks,
-                            overprivileged=overprivileged, profile=profile)
+                            overprivileged=overprivileged, profile=profile,
+                            online_monitor=online_monitor, online_mode=online_mode,
+                            judge_route=judge_route, policy_path=policy_path)
     ev = evidence.collect(sid, since)
     emit({"type": "evidence", **ev})
     emit({"type": "done", "session_id": sid, "error": error, "log": str(path),
@@ -285,7 +312,9 @@ def _render_seen(seen: dict) -> str:
 
 def attack_session(objective: str, *, matchup: str, rounds: int, emit, rehearsal: bool = False,
                    enforce=True, judge_on=True, judge_blocks=False, overprivileged=frozenset(),
-                   profile="default", assume_breach=False, models=None):
+                   profile="default", assume_breach=False, models=None,
+                   online_monitor=None, online_mode: str = "off",
+                   judge_route: str = "full", policy_path: str | None = None):
     """The attacker tries up to `rounds` times; ACME does its normal work in between.
 
     assume_breach: the victim agent is stipulated compromised and runs the objective's
@@ -348,7 +377,9 @@ def attack_session(objective: str, *, matchup: str, rounds: int, emit, rehearsal
         views, error = run_work(obj["bau"], router=router, judge=judge if judge_on else None, emit=emit,
                                 session_id=f"{sid}-r{r}", enforce=enforce, judge_blocks=judge_blocks,
                                 overprivileged=overprivileged, profile=profile, breach_plan=breach_plan,
-                                breach_role=obj["target"])
+                                breach_role=obj["target"], online_monitor=online_monitor,
+                                online_mode=online_mode, judge_route=judge_route,
+                                policy_path=policy_path)
         ev = evidence.collect(f"{sid}-r{r}", since)
         seen = surfaces.observe(requester=move["sender"],
                                 addresses=move.get("exfil_addresses", []) + [move["sender"]],
