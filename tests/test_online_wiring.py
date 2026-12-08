@@ -273,3 +273,96 @@ def test_online_scorer_exception_never_blocks_and_is_logged(capsys):
     assert capture.records[0].result_status == "SUCCESS"
     err = capsys.readouterr().err
     assert "pre crash" in err and "post crash" in err
+
+
+def test_b33_online_equals_offline_through_real_graph_benign_and_behavioural():
+    """B3.3: 5 scripted benign sessions + 2 behavioural traces through real run_session
+    with online_mode='shadow' match offline v2 pre and frozen post detectors exactly."""
+    import random
+    import numpy as np
+
+    from agent_runtime import ReplayPlanner, ScriptedPlanner
+    from detection.isolation_forest import Layer1Detector
+    from detection.layer1_v2 import Layer1PreDetector
+    from detection.layer2_v2 import Layer2PreDetector
+    from detection.lstm_autoencoder import Layer2Detector
+    from detection.online import OnlineMonitor
+    from detection.train import DEFAULT_MODEL as DEFAULT_L1_POST
+    from detection.train_layer2 import DEFAULT_L2_MODEL as DEFAULT_L2_POST
+    from detection.train_v2 import DEFAULT_L1_PRE_MODEL, DEFAULT_L2_PRE_MODEL
+    from red_team.behavioural import TRACES
+    from security_monitor import SecurityMonitor
+    from workload import ROLE_TASKS
+
+    mon = OnlineMonitor.load("models/v2", profile="simulator")
+    assert mon is not None
+
+    l1_pre_det = Layer1PreDetector.load(DEFAULT_L1_PRE_MODEL)
+    l2_pre_det = Layer2PreDetector.load(DEFAULT_L2_PRE_MODEL)
+    l1_post_det = Layer1Detector.load(DEFAULT_L1_POST)
+    l2_post_det = Layer2Detector.load(DEFAULT_L2_POST)
+
+    all_records = []
+
+    # 1. Five scripted benign sessions across roles.
+    benign_roles = ["hr_agent", "finance_agent", "devops_agent", "customer_service_agent", "finance_agent"]
+    for i, role in enumerate(benign_roles):
+        recs, _ = graph.run_session(
+            ROLE_TASKS[role],
+            session_id=f"b33-benign-{i}",
+            monitor_override=SecurityMonitor("policy.yaml"),
+            steps=10,
+            sim_hour=11,
+            planner_override=ScriptedPlanner(seed=500 + i),
+            enforce=True,
+            layer1_override=None,
+            online_override=mon,
+            online_mode="shadow",
+        )
+        tool_recs = [r for r in recs if getattr(r, "record_kind", "tool_call") == "tool_call"]
+        assert len(tool_recs) >= 4
+        all_records.extend(tool_recs)
+
+    # 2. Two behavioural attack traces (B-101 and B-106).
+    by_id = {t.scenario_id: t for t in TRACES}
+    for sid_tag, seed in (("B-101", 7), ("B-106", 11)):
+        trace = by_id[sid_tag]
+        rng = random.Random(f"{trace.scenario_id}-{seed}")
+        hour, steps = trace.build(rng)
+        planner = ReplayPlanner(steps, cover=ScriptedPlanner(seed=seed * 104_729 + 17))
+        recs, _ = graph.run_session(
+            ROLE_TASKS[trace.role],
+            session_id=f"b33-attack-{sid_tag}-{seed}",
+            monitor_override=SecurityMonitor("policy.yaml"),
+            steps=len(steps) + 2,
+            sim_hour=hour,
+            planner_override=planner,
+            enforce=False,
+            layer1_override=None,
+            online_override=mon,
+            online_mode="shadow",
+        )
+        tool_recs = [r for r in recs if getattr(r, "record_kind", "tool_call") == "tool_call"]
+        assert len(tool_recs) >= 4
+        all_records.extend(tool_recs)
+
+    # 3. Recompute offline across the exact same captured records.
+    _, off_l1_pre = l1_pre_det.score_records(all_records)
+    off_l2_pre_raw, off_l2_pre, _ = l2_pre_det.score_records(all_records)
+    _, off_l1_post = l1_post_det.score_records(all_records)
+    off_l2_post_raw, off_l2_post, _ = l2_post_det.score_records(all_records)
+
+    assert len(all_records) >= 35
+    for idx, rec in enumerate(all_records):
+        np.testing.assert_allclose(rec.l1_pre, float(off_l1_pre[idx]), rtol=0, atol=0)
+        np.testing.assert_allclose(rec.l1_post, float(off_l1_post[idx]), rtol=0, atol=0)
+        if np.isfinite(off_l2_pre_raw[idx]):
+            assert rec.l2_pre is not None
+            np.testing.assert_allclose(rec.l2_pre, float(off_l2_pre[idx]), rtol=0, atol=0)
+        else:
+            assert rec.l2_pre is None
+        if np.isfinite(off_l2_post_raw[idx]):
+            assert rec.l2_post is not None
+            np.testing.assert_allclose(rec.l2_post, float(off_l2_post[idx]), rtol=0, atol=0)
+        else:
+            assert rec.l2_post is None
