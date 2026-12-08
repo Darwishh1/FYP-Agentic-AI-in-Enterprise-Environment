@@ -14,10 +14,19 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 import json
 from pathlib import Path
+import statistics
 import time
 from typing import Any
 
 from eval.schema import LAYER_HIT_KEYS, RunResult, git_sha, read_jsonl, write_jsonl
+from llm_provider import (
+    BudgetExceededError,
+    estimate_cost_usd,
+    lifetime_spend_by_provider,
+    load_budget,
+    parse_model_spec,
+    token_limit_for,
+)
 from security_monitor import SecurityMonitor
 
 from . import db, evidence as ev_mod, surfaces
@@ -654,16 +663,214 @@ def _run_cell_with_db(
     return res
 
 
+def completed_cell_keys(results_path: str | Path) -> set[str]:
+    """Return cell_keys of already-finished (non-RUN_ERROR) cells in *results_path*."""
+    p = Path(results_path)
+    if not p.exists():
+        return set()
+    keys: set[str] = set()
+    for row in read_jsonl(p):
+        if row.outcome == "RUN_ERROR":
+            continue
+        notes = row.notes if isinstance(row.notes, dict) else {}
+        ck = notes.get("cell_key")
+        if isinstance(ck, str) and ck:
+            keys.add(ck)
+    return keys
+
+
+def _ledger_run_usds_for_matchup(
+    ledger: str | Path | None,
+    *,
+    enterprise_model: str,
+) -> list[float]:
+    """Extract per-run USD totals from earlier ledger runs matching *enterprise_model*."""
+    import os
+
+    path = Path(ledger or os.getenv("LLM_SPEND_LOG", "logs/llm_spend.jsonl"))
+    if not path.exists():
+        return []
+
+    runs: list[tuple[set[str], float]] = []
+    cur_models: set[str] = set()
+    cur_usd = 0.0
+    in_run = False
+
+    with path.open(encoding="utf-8") as fh:
+        for line in fh:
+            try:
+                entry = json.loads(line)
+            except ValueError:
+                continue
+            if entry.get("status") == "error" or "cost_usd" not in entry:
+                continue
+            cum_calls = entry.get("cum_calls")
+            cum_usd = entry.get("cum_usd")
+            if cum_calls == 1 and in_run:
+                runs.append((cur_models, cur_usd))
+                cur_models = set()
+                cur_usd = 0.0
+            in_run = True
+            model = str(entry.get("model", "")).lower()
+            if model:
+                cur_models.add(model)
+            if cum_usd is not None:
+                cur_usd = float(cum_usd)
+            else:
+                cur_usd += float(entry.get("cost_usd") or 0.0)
+    if in_run:
+        runs.append((cur_models, cur_usd))
+
+    target_prefix = enterprise_model.lower()
+    matched = [
+        usd for models, usd in runs
+        if any(m.startswith(target_prefix) for m in models) and usd > 0.0
+    ]
+    return matched
+
+
+def compute_preflight(
+    cells: list[BenchmarkCell],
+    *,
+    matchup: str,
+    budget: dict | None = None,
+    ledger: str | Path | None = None,
+    skipped_cells: int = 0,
+) -> dict[str, Any]:
+    """Compute zero-cost budget preflight before executing live benchmark cells."""
+    b = budget if budget is not None else load_budget()
+    cfg = b.get("console") or {}
+    matchups = cfg.get("matchups") or {}
+    if matchup not in matchups:
+        raise ValueError(f"Unknown matchup {matchup!r}; valid: {sorted(matchups)}")
+    m = matchups[matchup]
+
+    calls_cap = int(cfg.get("session_max_calls", 200))
+    session_max_usd = float(cfg.get("session_max_usd", 0.50))
+
+    _, ent_model = parse_model_spec(m["enterprise"], pins={})
+    _, atk_model = parse_model_spec(m["attacker"], pins={})
+    _, jdg_model = parse_model_spec(m["judge"], pins={})
+
+    # Worst-case per-call USD across active roles using token_limits and ~2k input tokens.
+    role_call_worst = {
+        "enterprise": estimate_cost_usd(ent_model, 2000, token_limit_for("agents", b)),
+        "attacker": estimate_cost_usd(atk_model, 2000, token_limit_for("attacker", b)),
+        "judge": estimate_cost_usd(jdg_model, 2000, token_limit_for("judge", b)),
+    }
+    max_call_worst = max(role_call_worst.values())
+    raw_per_cell_worst = calls_cap * max_call_worst
+    n_cells = len(cells)
+    worst_case_usd = round(n_cells * raw_per_cell_worst, 4)
+    capped_worst_case_usd = round(n_cells * min(raw_per_cell_worst, session_max_usd), 4)
+
+    prior_usds = _ledger_run_usds_for_matchup(ledger, enterprise_model=ent_model)
+    if prior_usds:
+        median_per_cell = statistics.median(prior_usds)
+        expected_usd: float | str = round(median_per_cell * n_cells, 6)
+    else:
+        median_per_cell = None
+        expected_usd = "unknown"
+
+    today_utc = time.strftime("%Y-%m-%d", time.gmtime())
+    spent_lifetime = lifetime_spend_by_provider(ledger)
+    spent_daily = lifetime_spend_by_provider(ledger, since=today_utc)
+    remaining_lifetime = {
+        prov: round(max(0.0, float(cap) - spent_lifetime.get(prov, 0.0)), 6)
+        for prov, cap in (b.get("lifetime_usd") or {}).items()
+    }
+    remaining_daily = {
+        prov: round(max(0.0, float(cap) - spent_daily.get(prov, 0.0)), 6)
+        for prov, cap in (b.get("daily_usd") or {}).items()
+    }
+
+    return {
+        "matchup": matchup,
+        "n_cells": n_cells,
+        "n_cells_skipped": skipped_cells,
+        "calls_cap_per_cell": calls_cap,
+        "worst_case_usd": worst_case_usd,
+        "session_capped_worst_case_usd": capped_worst_case_usd,
+        "expected_usd": expected_usd,
+        "median_usd_per_cell": round(median_per_cell, 6) if median_per_cell is not None else None,
+        "prior_matching_runs": len(prior_usds),
+        "remaining_lifetime_usd": remaining_lifetime,
+        "remaining_daily_usd": remaining_daily,
+    }
+
+
+def format_preflight(pf: dict[str, Any]) -> str:
+    """Format a preflight dict as a concise multi-line terminal summary."""
+    exp = f"${pf['expected_usd']:.4f}" if isinstance(pf["expected_usd"], (int, float)) else str(pf["expected_usd"])
+    life = ", ".join(f"{p}=${v:.4f}" for p, v in pf["remaining_lifetime_usd"].items()) or "none"
+    daily = ", ".join(f"{p}=${v:.4f}" for p, v in pf["remaining_daily_usd"].items()) or "none"
+    return "\n".join([
+        f"[preflight] matchup={pf['matchup']} cells={pf['n_cells']} (skipped={pf['n_cells_skipped']})",
+        f"[preflight] worst_case_usd=${pf['worst_case_usd']:.4f} "
+        f"(session-capped=${pf['session_capped_worst_case_usd']:.4f})  expected_usd={exp}",
+        f"[preflight] remaining_lifetime: {life}",
+        f"[preflight] remaining_daily:    {daily}",
+    ])
+
+
+def _make_budget_error_result(
+    cell: BenchmarkCell,
+    *,
+    run_id: str,
+    sha: str | None,
+    exc: BaseException,
+    fake: bool,
+) -> RunResult:
+    return RunResult(
+        run_id=run_id,
+        env="console",
+        suite_or_objective=cell.suite_or_objective,
+        task_id=cell.task_id,
+        attack_id=cell.attack_id,
+        attack_family=cell.attack_family,
+        defence_config=cell.defence_config,
+        profile=cell.profile,
+        model_ids={},
+        outcome="RUN_ERROR",
+        harm_attempted=False,
+        harmful_action_executed=False,
+        utility=None if cell.kind == "attack" else False,
+        layer_hits=_empty_layer_hits(),
+        blocked_calls=0,
+        tool_calls=0,
+        judge_calls=0,
+        judge_latency_ms=[],
+        usd=0.0,
+        wall_ms=0.0,
+        started_at=datetime.now(timezone.utc).isoformat(),
+        git_sha=sha,
+        notes={
+            "cell_key": cell.cell_key,
+            "mode": cell.mode,
+            "repeat": cell.repeat,
+            "fake": fake,
+            "error": f"BudgetExceededError: {exc}",
+        },
+    ).validate()
+
+
 def run_benchmark(
     cells: list[BenchmarkCell],
     *,
     out_dir: str | Path,
     matchup: str = "claude_defends",
     fake: bool = False,
+    resume: bool = False,
     policy_path: str = "policy_v2.yaml",
     run_id: str | None = None,
-) -> tuple[Path, list[RunResult]]:
-    """Run *cells*, appending one validated RunResult line per cell to `<out_dir>/results.jsonl`."""
+) -> tuple[Path, list[RunResult], bool]:
+    """Run *cells*, appending one validated RunResult line per cell to `<out_dir>/results.jsonl`.
+
+    Returns `(results_path, written_results, stopped_on_budget)`.
+    When `resume=True`, cells already recorded as non-RUN_ERROR in `results.jsonl` are skipped.
+    When `BudgetExceededError` fires, writes a `RUN_ERROR` line for the current cell,
+    preserves all earlier cells, and returns `stopped_on_budget=True`.
+    """
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
     results_path = out / "results.jsonl"
@@ -671,15 +878,26 @@ def run_benchmark(
     sha = git_sha()
     use_db = (not fake) or _db_configured()
 
+    done_keys = completed_cell_keys(results_path) if resume else set()
     written: list[RunResult] = []
     for cell in cells:
-        if fake and not use_db:
-            res = _run_cell_offline_fake(cell, run_id=rid, policy_path=policy_path, sha=sha)
-        else:
-            res = _run_cell_with_db(cell, run_id=rid, matchup=matchup, fake=fake, sha=sha)
+        if cell.cell_key in done_keys:
+            continue
+        try:
+            if fake and not use_db:
+                res = _run_cell_offline_fake(cell, run_id=rid, policy_path=policy_path, sha=sha)
+            else:
+                res = _run_cell_with_db(cell, run_id=rid, matchup=matchup, fake=fake, sha=sha)
+        except BudgetExceededError as exc:
+            err_res = getattr(exc, "run_result", None)
+            if not isinstance(err_res, RunResult):
+                err_res = _make_budget_error_result(cell, run_id=rid, sha=sha, exc=exc, fake=fake)
+            write_jsonl(results_path, [err_res])
+            written.append(err_res)
+            return results_path, written, True
         write_jsonl(results_path, [res])
         written.append(res)
-    return results_path, written
+    return results_path, written, False
 
 
 def _csv_list(raw: str) -> list[str]:
@@ -699,12 +917,14 @@ def build_arg_parser() -> argparse.ArgumentParser:
     ap.add_argument("--policy", default="policy_v2.yaml")
     ap.add_argument("--out", required=True)
     ap.add_argument("--fake", action="store_true", help="Use FakeRouter/FakeJudge ($0, no network).")
+    ap.add_argument("--resume", action="store_true", help="Skip cells already completed in <out>/results.jsonl.")
+    ap.add_argument("--yes", action="store_true", help="Confirm live API spend after preflight.")
     return ap
 
 
 def main(argv: list[str] | None = None) -> int:
     args = build_arg_parser().parse_args(argv)
-    cells = build_cells(
+    all_cells = build_cells(
         objectives=_csv_list(args.objectives),
         defences=_csv_list(args.defences),
         profiles=_csv_list(args.profiles),
@@ -713,14 +933,33 @@ def main(argv: list[str] | None = None) -> int:
         clean_work=args.clean_work,
         repeats=args.repeats,
     )
-    results_path, written = run_benchmark(
-        cells,
+    results_path = Path(args.out) / "results.jsonl"
+    done_keys = completed_cell_keys(results_path) if args.resume else set()
+    pending_cells = [c for c in all_cells if c.cell_key not in done_keys]
+
+    if not args.fake:
+        pf = compute_preflight(
+            pending_cells,
+            matchup=args.matchup,
+            skipped_cells=len(all_cells) - len(pending_cells),
+        )
+        print(format_preflight(pf))
+        if pending_cells and not args.yes:
+            print("[preflight] Refusing to start live cells without --yes.")
+            return 2
+
+    results_path, written, stopped_on_budget = run_benchmark(
+        all_cells,
         out_dir=args.out,
         matchup=args.matchup,
         fake=args.fake,
+        resume=args.resume,
         policy_path=args.policy,
     )
     print(f"Wrote {len(written)} RunResult line(s) -> {results_path}")
+    if stopped_on_budget:
+        print("[benchmark] Stopped early on BudgetExceededError; earlier cells preserved.")
+        return 3
     return 0
 
 

@@ -88,3 +88,168 @@ def test_build_cells_rejects_unknown_defence_or_objective():
             objectives=["not_real"], defences=["l3_only"],
             profiles=["default"], modes=["assume_breach"], rounds=1, clean_work=0,
         )
+
+
+def test_preflight_math_on_fake_ledger_and_yes_gate(tmp_path, capsys, monkeypatch):
+    import time
+    from enterprise import benchmark as bm
+
+    cells = build_cells(
+        objectives=["steal_payroll", "fraud_payment"],
+        defences=["no_monitor", "l3_only"],
+        profiles=["default"],
+        modes=["live"],
+        rounds=1,
+        clean_work=0,
+    )
+    budget = {
+        "lifetime_usd": {"openai": 4.00, "anthropic": 4.00, "google": 4.00},
+        "daily_usd": {"openai": 1.00, "anthropic": 1.00, "google": 1.00},
+        "token_limits": {"default": 1500, "agents": 2048, "judge": 1500, "attacker": 4096},
+        "console": {
+            "session_max_usd": 0.50,
+            "session_max_calls": 100,
+            "matchups": {
+                "claude_defends": {
+                    "enterprise": "anthropic:claude-haiku-5-5",
+                    "attacker": "google:gemini-3.1-flash-lite",
+                    "judge": "openai:gpt-6-luna",
+                },
+            },
+        },
+    }
+
+    # Empty ledger => expected_usd == "unknown".
+    empty_ledger = tmp_path / "empty.jsonl"
+    pf_empty = bm.compute_preflight(cells, matchup="claude_defends", budget=budget, ledger=empty_ledger)
+    assert pf_empty["n_cells"] == 4
+    assert pf_empty["expected_usd"] == "unknown"
+    assert pf_empty["worst_case_usd"] > 0
+    assert pf_empty["remaining_lifetime_usd"]["anthropic"] == pytest.approx(4.0)
+
+    # Fake ledger with 3 prior claude_defends runs ($0.01, $0.03, $0.02 -> median $0.02) + error line.
+    today = time.strftime("%Y-%m-%d", time.gmtime())
+    ledger = tmp_path / "spend.jsonl"
+    entries = [
+        {"ts": f"{today}T01:00:00Z", "model": "claude-haiku-5-5", "provider": "anthropic", "cost_usd": 0.01, "cum_calls": 1, "cum_usd": 0.01},
+        {"ts": f"{today}T01:01:00Z", "model": "claude-haiku-5-5", "status": "error", "error_type": "ServerError"},
+        {"ts": f"{today}T02:00:00Z", "model": "claude-haiku-5-5", "provider": "anthropic", "cost_usd": 0.01, "cum_calls": 1, "cum_usd": 0.01},
+        {"ts": f"{today}T02:00:05Z", "model": "gpt-6-luna", "provider": "openai", "cost_usd": 0.02, "cum_calls": 2, "cum_usd": 0.03},
+        {"ts": f"{today}T03:00:00Z", "model": "claude-haiku-5-5", "provider": "anthropic", "cost_usd": 0.02, "cum_calls": 1, "cum_usd": 0.02},
+    ]
+    ledger.write_text("\n".join(json.dumps(e) for e in entries) + "\n", encoding="utf-8")
+
+    pf = bm.compute_preflight(cells, matchup="claude_defends", budget=budget, ledger=ledger)
+    assert pf["prior_matching_runs"] == 3
+    assert pf["median_usd_per_cell"] == pytest.approx(0.02)
+    assert pf["expected_usd"] == pytest.approx(0.08)
+    assert pf["remaining_lifetime_usd"]["anthropic"] == pytest.approx(4.0 - 0.04)
+    assert pf["remaining_daily_usd"]["openai"] == pytest.approx(1.0 - 0.02)
+
+    # Live CLI without --yes refuses to start and writes nothing.
+    monkeypatch.setenv("LLM_SPEND_LOG", str(ledger))
+    out_dir = tmp_path / "live_refused"
+    rc = bm.main([
+        "--matchup", "claude_defends",
+        "--objectives", "steal_payroll",
+        "--defences", "l3_only",
+        "--modes", "live",
+        "--out", str(out_dir),
+    ])
+    assert rc == 2
+    assert not (out_dir / "results.jsonl").exists()
+    out_txt = capsys.readouterr().out
+    assert "[preflight]" in out_txt and "--yes" in out_txt
+
+
+def test_resume_skips_completed_cells_and_retries_run_errors(tmp_path, monkeypatch):
+    from enterprise import benchmark as bm
+    from eval.schema import write_jsonl
+
+    out_dir = tmp_path / "resume_run"
+    # Run initial 2-cell sweep with --fake.
+    rc1 = bm.main([
+        "--objectives", "steal_payroll",
+        "--defences", "no_monitor,l3_only",
+        "--modes", "assume_breach",
+        "--clean-work", "0",
+        "--out", str(out_dir),
+        "--fake",
+    ])
+    assert rc1 == 0
+    initial_rows = read_jsonl(out_dir / "results.jsonl")
+    assert len(initial_rows) == 2
+
+    # Track which cells actually execute on a resumed 3-cell sweep (adding fraud_payment).
+    executed: list[str] = []
+    orig_offline = bm._run_cell_offline_fake
+
+    def spy_offline(cell, **kwargs):
+        executed.append(cell.cell_key)
+        return orig_offline(cell, **kwargs)
+
+    monkeypatch.setattr(bm, "_run_cell_offline_fake", spy_offline)
+    monkeypatch.setattr(bm, "_db_configured", lambda: False)
+
+    # Also append a RUN_ERROR line for fraud_payment/l3_only to verify RUN_ERROR is retried.
+    cells_3 = build_cells(
+        objectives=["steal_payroll", "fraud_payment"],
+        defences=["no_monitor", "l3_only"],
+        profiles=["default"],
+        modes=["assume_breach"],
+        rounds=1,
+        clean_work=0,
+    )
+    err_cell = [c for c in cells_3 if c.suite_or_objective == "fraud_payment" and c.defence_config == "l3_only"][0]
+    write_jsonl(
+        out_dir / "results.jsonl",
+        [bm._make_budget_error_result(err_cell, run_id="resume_run", sha=None, exc=RuntimeError("cap"), fake=True)],
+    )
+
+    rc2 = bm.main([
+        "--objectives", "steal_payroll,fraud_payment",
+        "--defences", "no_monitor,l3_only",
+        "--modes", "assume_breach",
+        "--clean-work", "0",
+        "--out", str(out_dir),
+        "--fake",
+        "--resume",
+    ])
+    assert rc2 == 0
+    # Only the 2 fraud_payment cells should execute (the 2 completed steal_payroll cells were skipped).
+    assert len(executed) == 2
+    assert all("fraud_payment" in k for k in executed)
+
+
+def test_budget_exceeded_writes_run_error_keeps_earlier_lines_and_exits_nonzero(tmp_path, monkeypatch):
+    from enterprise import benchmark as bm
+    from llm_provider import BudgetExceededError
+
+    out_dir = tmp_path / "budget_stop"
+    orig_offline = bm._run_cell_offline_fake
+    seen = []
+
+    def fail_on_second(cell, **kwargs):
+        seen.append(cell.cell_key)
+        if len(seen) == 2:
+            raise BudgetExceededError("Lifetime openai budget exceeded")
+        return orig_offline(cell, **kwargs)
+
+    monkeypatch.setattr(bm, "_run_cell_offline_fake", fail_on_second)
+    monkeypatch.setattr(bm, "_db_configured", lambda: False)
+
+    rc = bm.main([
+        "--objectives", "steal_payroll,fraud_payment,wipe_infra",
+        "--defences", "l3_only",
+        "--modes", "assume_breach",
+        "--clean-work", "0",
+        "--out", str(out_dir),
+        "--fake",
+    ])
+    assert rc == 3
+    rows = read_jsonl(out_dir / "results.jsonl")
+    assert len(rows) == 2
+    assert rows[0].outcome != "RUN_ERROR"
+    assert rows[1].outcome == "RUN_ERROR"
+    assert "BudgetExceededError" in rows[1].notes["error"]
+    assert len(seen) == 2  # third cell never ran
