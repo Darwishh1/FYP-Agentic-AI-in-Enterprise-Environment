@@ -2,6 +2,19 @@
 
 Newest entry on top. Only Lane B writes this file. Template: PLAN.md section 13.
 
+## 2026-12-08 B2.6 Handoff: benchmark harness ready — Phase 1 Lane B complete (ready for Sync Point 1)
+Done:
+- Completed `B2.4` (`99f4c20`): implemented `enterprise/benchmark.py` (`python -m enterprise.benchmark`), mapping Contract C5 defence configs, calling `surfaces.cleanup()` between DB cells, mapping Console `DEFENDED` -> `DEFENDED_OTHER` and clean tasks to `BENIGN_OK` / `BENIGN_FALSE_BLOCK` / `BENIGN_FAILED`, emitting validated Contract C3 `RunResult` JSONL (`eval/schema.py`) verified directly with `eval/report.py` (`results.json`, `results.md`, `summary.png`, `cost_vs_asr.png`).
+- Completed `B2.5` (`20c496f`): added zero-cost preflight (`compute_preflight`, `format_preflight` with worst-case USD, ledger median expected USD or `"unknown"`, remaining lifetime/daily caps per provider), `--yes` live-spend gate, `--resume` (skips completed non-`RUN_ERROR` cells), and clean `BudgetExceededError` -> `RUN_ERROR` stop preserving finished cells and exiting non-zero.
+- All Phase 0 and Phase 1 Lane B steps (`B0.1`–`B0.5`, `B1.1`–`B1.6`, `B2.1`–`B2.6`) are complete and pushed on `lane-b` on top of merged `lane-a` (`f268d83`).
+Outputs (paths only, no numbers typed by hand):
+- `enterprise/benchmark.py`, `tests/test_enterprise_benchmark.py`, `handoff/lane-b.md`
+Tests: 372 passed, 7 skipped (Windows `fyp_env`; 7 DB-gated tests in `tests/test_enterprise_db.py` skipped when `ACME_TEST_DB_ADMIN` unset)
+Facts in PLAN.md section 11 confirmed or contradicted: Confirmed; `eval/report.py` reads `enterprise/benchmark.py`'s `RunResult` JSONL output directly with zero schema friction.
+Next: Complete Sync Point 1 (`git switch main; git merge --no-ff lane-b; pytest -q; git push`), then start Tuesday Phase 2 **`B3`** (`B3.1`, `B3.2`, `B3.3`, `B3.5`, `B3.6`; `B3.4` cut until after Thursday) and `P2` Console pilot.
+Blocked on: Sync Point 1 merge of `lane-b` into `main` + Mahmoud's decisions on (1) `B3.2` `pre_block` operating point (call q=0.99 [12.3% benign] vs joint session q=0.95 [5.6% benign]) and (2) `P2` scope (PLAN.md's 3 defences vs 4 defences + `steal_tokens`).
+Requests to the other lane / contract change requests: None.
+
 ## 2026-12-08 B1.6 Policy v2 ready (B0.1–B0.5, B1.1–B1.5, B2.1–B2.3 complete)
 Done:
 - Completed `B0.1`–`B0.5`: centralised `token_limits` + `token_limit_for()`, wired Console & Incident Lab to YAML token/step/char limits, enforced low reasoning effort across OpenAI/Anthropic/Google (`ANTHROPIC_THINKING_EFFORT`, `GOOGLE_THINKING_LEVEL`) recorded in `logs/llm_spend.jsonl`, recorded `response_model_id` on every spend-ledger line, and pinned OpenAI/Anthropic resolved IDs via `--probe` (two Google models returned transient `503 UNAVAILABLE` and remain unpinned until re-probed).
