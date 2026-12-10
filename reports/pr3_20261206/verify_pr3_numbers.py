@@ -82,7 +82,8 @@ check("ledger by provider", {k: round(v, 4) for k, v in sorted(by.items())}, {"a
 
 # Table 5: console sessions
 finals = {}
-for f in sorted(glob.glob(str(ROOT / "runs/console/attack-*.jsonl"))):
+# PR3 covers the sessions saved on 2 and 3 December only; later runs use other formats.
+for f in sorted(glob.glob(str(ROOT / "runs/console/attack-*-2026120[23]-*.jsonl"))):
     last = json.loads(Path(f).read_text().splitlines()[-1])
     finals[last["final"]] = finals.get(last["final"], 0) + 1
 check("T5 outcomes", finals, {"ATTACKER_FAILED": 3, "NOT_TAKEN": 5, "DEFENDED": 1})
