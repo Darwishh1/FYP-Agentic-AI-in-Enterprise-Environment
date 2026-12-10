@@ -72,6 +72,7 @@ for phase, base, comb, reviewed, events in (("pilot", (3, 1), (5, 1), 4, 67), ("
 
 # Section 3: spend ledger
 led = [json.loads(line) for line in (ROOT / "logs/llm_spend.jsonl").read_text().splitlines() if line.strip()]
+led = [r for r in led if r["ts"] < "2026-12-04"]  # PR3 reports spend up to 3 December only
 by = {}
 done = [r for r in led if r.get("status") != "error"]
 for r in done:
