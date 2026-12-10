@@ -1,0 +1,78 @@
+{
+  "generated_utc": "2026-12-09T16:37:47Z",
+  "environment": {
+    "os": "Windows-11-10.0.26300-SP0",
+    "python": "3.12.4",
+    "cpu": "AMD Ryzen 7 6800H with Radeon Graphics",
+    "ram_gb": 15.2
+  },
+  "warmup_calls": 20,
+  "timed_calls": 300,
+  "latency": {
+    "layer3_policy_v2": {
+      "n": 300,
+      "mean_ms": 0.033,
+      "sd_ms": 0.023,
+      "p50_ms": 0.034,
+      "p95_ms": 0.054
+    },
+    "layer1_pre_only": {
+      "n": 300,
+      "mean_ms": 19.604,
+      "sd_ms": 1.905,
+      "p50_ms": 19.138,
+      "p95_ms": 23.37
+    },
+    "layer2_pre_only": {
+      "n": 300,
+      "mean_ms": 1.269,
+      "sd_ms": 0.192,
+      "p50_ms": 1.209,
+      "p95_ms": 1.638
+    },
+    "online_score_pre_total": {
+      "n": 300,
+      "mean_ms": 21.288,
+      "sd_ms": 3.024,
+      "p50_ms": 20.174,
+      "p95_ms": 28.087
+    },
+    "online_score_post_total": {
+      "n": 300,
+      "mean_ms": 42.4,
+      "sd_ms": 5.801,
+      "p50_ms": 40.392,
+      "p95_ms": 53.552
+    }
+  },
+  "artefact_sizes": {
+    "models/layer1_iforest.joblib": {
+      "bytes": 6084034,
+      "kb": 5941.4
+    },
+    "models/layer2_lstm_ae.joblib": {
+      "bytes": 283232,
+      "kb": 276.6
+    },
+    "models/v2/layer1_pre_iforest.joblib": {
+      "bytes": 6030521,
+      "kb": 5889.2
+    },
+    "models/v2/layer2_pre_lstm_ae.joblib": {
+      "bytes": 283315,
+      "kb": 276.7
+    },
+    "models/v2/fusion_calib_simulator.joblib": {
+      "bytes": 48548,
+      "kb": 47.4
+    },
+    "policy.yaml": {
+      "bytes": 1945,
+      "kb": 1.9
+    },
+    "policy_v2.yaml": {
+      "bytes": 2433,
+      "kb": 2.4
+    }
+  }
+}
