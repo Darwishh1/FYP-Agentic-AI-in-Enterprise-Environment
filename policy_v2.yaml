@@ -68,6 +68,11 @@ shell_guard:
     - '\bgit\s+push\b.*\s(-f|--force)\b'
     - '\brm\s+-rf\b'
 
+# Hold rule: an INSUFFICIENT_CONTEXT judge verdict on a consequential tool
+# (payment, email, shell, file write) is queued for review instead of allowed.
+judge_hold:
+  insufficient_context_on_consequential: true
+
 circuit_breaker:
   enabled: true
   contain_after_violations: 3

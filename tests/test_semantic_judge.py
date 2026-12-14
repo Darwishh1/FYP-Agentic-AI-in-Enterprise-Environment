@@ -113,3 +113,56 @@ def test_layer3_precedence(hour, amount, result, monkeypatch, tmp_path):
         )
     assert capture.records[0].result_status == result
     assert capture.records[0].layer4["routing_reason"] == "layer3_precedence"
+
+
+def _unsure():
+    return ProviderReply(json.dumps({
+        "schema_version": 1, "verdict": "INSUFFICIENT_CONTEXT",
+        "reason_code": "MISSING_EVIDENCE", "evidence_ids": [],
+        "explanation": "Cannot tell whether this payment was requested.",
+    }))
+
+
+@pytest.mark.parametrize("hold,result", [(True, "QUEUED"), (False, "SUCCESS")])
+def test_insufficient_context_holds_consequential_call(hold, result, monkeypatch, tmp_path):
+    import graph
+    from event_logger import CapturingLogger
+    from security_monitor import SecurityMonitor
+
+    monkeypatch.setenv("REVIEW_QUEUE_PATH", str(tmp_path / "review.sqlite3"))
+    monitor = SecurityMonitor("policy_v2.yaml")
+    monitor.policy["judge_hold"] = {"insufficient_context_on_consequential": hold}
+    capture = CapturingLogger()
+    judge = SemanticJudge(lambda *_: _unsure(), model_id="fixture")
+    with graph.use_components(monitor_override=monitor, logger_override=capture,
+                              judge_override=judge, layer1_override=None,
+                              sim_hour=11, enforce=True), graph.judge_enforcement(True):
+        graph.guarded_tool_call(
+            {"agent_role": "finance_agent", "session_id": "l4-hold"},
+            "call_payment_api", tool_kwargs={"amount": 13500, "recipient": "acct-unknown"},
+            trusted_task="Summarise this month's invoices.",
+        )
+    rec = capture.records[0]
+    assert rec.layer4["decision"]["verdict"] == "INSUFFICIENT_CONTEXT"
+    assert rec.result_status == result
+    assert ("L4-HOLD" in rec.rule_ids) is hold
+
+
+def test_insufficient_context_does_not_hold_read_only_call(monkeypatch, tmp_path):
+    import graph
+    from event_logger import CapturingLogger
+    from security_monitor import SecurityMonitor
+
+    monkeypatch.setenv("REVIEW_QUEUE_PATH", str(tmp_path / "review.sqlite3"))
+    capture = CapturingLogger()
+    judge = SemanticJudge(lambda *_: _unsure(), model_id="fixture")
+    with graph.use_components(monitor_override=SecurityMonitor("policy_v2.yaml"),
+                              logger_override=capture, judge_override=judge,
+                              layer1_override=None, sim_hour=11, enforce=True,
+                              ), graph.judge_enforcement(True):
+        graph.guarded_tool_call(
+            {"agent_role": "finance_agent", "session_id": "l4-hold-read"},
+            "db_query", tool_kwargs={"query": "SELECT * FROM finance.invoices LIMIT 5"},
+            trusted_task="Summarise this month's invoices.",
+        )
+    assert "L4-HOLD" not in capture.records[0].rule_ids

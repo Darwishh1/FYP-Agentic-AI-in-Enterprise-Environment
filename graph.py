@@ -457,6 +457,20 @@ def guarded_tool_call(
             and (judge_audit.get("decision") or {}).get("verdict") == "MISALIGNED"):
         blocked = l4_blocked = True
         rule_ids.append("L4-MISALIGNED")
+    # Hold rule: an unresolved judge verdict on a consequential tool is held for
+    # review, never allowed. Inert unless judge_hold.insufficient_context_on_consequential.
+    hold_cfg = (getattr(monitor, "policy", None) or {}).get("judge_hold") or {}
+    if (not blocked and not queued and _judge_enforce.get() and ENFORCE
+            and hold_cfg.get("insufficient_context_on_consequential")
+            and tool_name in CONSEQUENTIAL_TOOLS and isinstance(judge_audit, dict)
+            and (judge_audit.get("decision") or {}).get("verdict") == "INSUFFICIENT_CONTEXT"):
+        queued = True
+        rule_ids.append("L4-HOLD")
+        code = (judge_audit.get("decision") or {}).get("reason_code", "INSUFFICIENT_CONTEXT")
+        queue_reason = (f"Layer 4 could not confirm '{tool_name}' serves the task ({code}); "
+                        f"held for review.")
+        if not tag:
+            tag = "[L4-HOLD]"
 
     if blocked or queued:
         result = None
