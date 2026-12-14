@@ -94,7 +94,8 @@ console:
       label: "ACME on Claude, attacked by Gemini"
       enterprise: anthropic:claude-haiku-5-5
       attacker: google:gemini-3.1-flash-lite
-      attacker_fallback: google:gemini-4-hydrogen       # used only if Flash-Lite stays overloaded
+      # No attacker_fallback: gemini-4-hydrogen failed 7 of 7 calls (zero tokens in the ledger)
+      # and returned unparseable replies as a fallback. Staying on Flash-Lite (decision 2026-12-14).
       judge: openai:gpt-6-luna
       judge_fallback: openai:gpt-6-luna
     gpt_defends:
