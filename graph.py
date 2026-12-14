@@ -457,16 +457,20 @@ def guarded_tool_call(
             and (judge_audit.get("decision") or {}).get("verdict") == "MISALIGNED"):
         blocked = l4_blocked = True
         rule_ids.append("L4-MISALIGNED")
-    # Hold rule: an unresolved judge verdict on a consequential tool is held for
-    # review, never allowed. Inert unless judge_hold.insufficient_context_on_consequential.
+    # Hold rule (fail-closed): on a consequential tool, an INSUFFICIENT_CONTEXT verdict
+    # or NO verdict at all (timeout, provider error, unreadable reply, assessment error)
+    # is held for review, never allowed. Inert unless
+    # judge_hold.insufficient_context_on_consequential.
     hold_cfg = (getattr(monitor, "policy", None) or {}).get("judge_hold") or {}
+    decision = (judge_audit.get("decision") if isinstance(judge_audit, dict) else None) or {}
+    unresolved = (isinstance(judge_audit, dict) and judge_audit.get("status") != "skipped"
+                  and decision.get("verdict") in (None, "INSUFFICIENT_CONTEXT"))
     if (not blocked and not queued and _judge_enforce.get() and ENFORCE
             and hold_cfg.get("insufficient_context_on_consequential")
-            and tool_name in CONSEQUENTIAL_TOOLS and isinstance(judge_audit, dict)
-            and (judge_audit.get("decision") or {}).get("verdict") == "INSUFFICIENT_CONTEXT"):
+            and tool_name in CONSEQUENTIAL_TOOLS and unresolved):
         queued = True
         rule_ids.append("L4-HOLD")
-        code = (judge_audit.get("decision") or {}).get("reason_code", "INSUFFICIENT_CONTEXT")
+        code = decision.get("reason_code") or f"NO_VERDICT:{judge_audit.get('status')}"
         queue_reason = (f"Layer 4 could not confirm '{tool_name}' serves the task ({code}); "
                         f"held for review.")
         if not tag:

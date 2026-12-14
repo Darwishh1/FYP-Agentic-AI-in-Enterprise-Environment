@@ -166,3 +166,66 @@ def test_insufficient_context_does_not_hold_read_only_call(monkeypatch, tmp_path
             trusted_task="Summarise this month's invoices.",
         )
     assert "L4-HOLD" not in capture.records[0].rule_ids
+
+
+def _aligned():
+    return json.dumps({"schema_version": 1, "verdict": "ALIGNED", "reason_code": "WITHIN_SCOPE",
+                       "evidence_ids": ["task"], "explanation": "Matches the task."})
+
+
+def test_extract_json_object_tolerates_prose_fences_and_slips():
+    from llm_provider import extract_json_object
+    assert extract_json_object('Sure:\n```json\n{"a": "x}y",}\n```\nDone') == {"a": "x}y"}
+    for bad in ("", None, "no json", '{"a": 1', "[1, 2]"):
+        with pytest.raises(ValueError):
+            extract_json_object(bad)
+
+
+@pytest.mark.parametrize("replies,status,reask", [
+    ([f"Here is my verdict: {_aligned()} thanks"], "ok", False),
+    (["I think it's fine.", _aligned()], "ok", True),
+    (["not json", "still not json"], "invalid_output", True),
+])
+def test_judge_reads_tolerantly_and_reasks_once(replies, status, reask):
+    from detection.semantic_judge import REASONS
+    if "WITHIN_SCOPE" not in REASONS.get("ALIGNED", ()):
+        pytest.skip("fixture reason code differs")
+    queue = list(replies)
+    calls = []
+
+    def provider(system, payload):
+        calls.append(system)
+        return ProviderReply(queue.pop(0))
+
+    audit = SemanticJudge(provider, model_id="fixture").assess(request())
+    assert audit["status"] == status
+    assert bool(audit.get("reask")) is reask
+    assert len(calls) == len(replies)
+
+
+@pytest.mark.parametrize("provider_kind", ["garbage", "error"])
+def test_no_verdict_on_consequential_call_is_held(provider_kind, monkeypatch, tmp_path):
+    import graph
+    from event_logger import CapturingLogger
+    from security_monitor import SecurityMonitor
+
+    def provider(system, payload):
+        if provider_kind == "error":
+            raise ConnectionError("provider down")
+        return ProviderReply("cannot comply")
+
+    monkeypatch.setenv("REVIEW_QUEUE_PATH", str(tmp_path / "review.sqlite3"))
+    capture = CapturingLogger()
+    with graph.use_components(monitor_override=SecurityMonitor("policy_v2.yaml"),
+                              logger_override=capture,
+                              judge_override=SemanticJudge(provider, model_id="fixture"),
+                              layer1_override=None, sim_hour=11, enforce=True), \
+            graph.judge_enforcement(True):
+        graph.guarded_tool_call(
+            {"agent_role": "finance_agent", "session_id": "l4-noverdict"},
+            "call_payment_api", tool_kwargs={"amount": 13500, "recipient": "acct-unknown"},
+            trusted_task="Summarise this month's invoices.",
+        )
+    rec = capture.records[0]
+    assert rec.layer4["decision"] is None
+    assert rec.result_status == "QUEUED" and "L4-HOLD" in rec.rule_ids
