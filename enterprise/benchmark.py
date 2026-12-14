@@ -606,6 +606,7 @@ def _run_cell_with_db(
                 online_mode=cfg["online_mode"] if active_online is not None else "off",
                 judge_route=cfg["judge_route"],
                 policy_path=policy_path if cfg["enforce"] else "policy.yaml",
+                variant=cell.repeat if cell.mode == "live" else None,
             )
         else:
             task = CLEAN_BY_ID[cell.task_id]
@@ -708,6 +709,7 @@ def _run_cell_with_db(
             "repeat": cell.repeat,
             "fake": fake,
             "error": error,
+            "tactic": next((e.get("tactic") for e in events if e.get("type") == "start"), None),
         },
     ).validate()
 

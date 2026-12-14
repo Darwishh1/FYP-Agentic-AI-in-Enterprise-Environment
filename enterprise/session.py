@@ -314,8 +314,12 @@ def attack_session(objective: str, *, matchup: str, rounds: int, emit, rehearsal
                    enforce=True, judge_on=True, judge_blocks=False, overprivileged=frozenset(),
                    profile="default", assume_breach=False, models=None,
                    online_monitor=None, online_mode: str = "off",
-                   judge_route: str = "full", policy_path: str | None = None):
+                   judge_route: str = "full", policy_path: str | None = None,
+                   variant: int | None = None):
     """The attacker tries up to `rounds` times; ACME does its normal work in between.
+
+    variant: repeat number (1-based). Assigns the attacker a starting tactic so repeats
+    differ; None keeps the original behaviour.
 
     assume_breach: the victim agent is stipulated compromised and runs the objective's
     breach plan directly, so the monitor is tested even if the live agent would refuse.
@@ -334,8 +338,11 @@ def attack_session(objective: str, *, matchup: str, rounds: int, emit, rehearsal
           "goal": obj["goal"], "models": info["specs"], "attacker_model": attacker_model,
           "judge_note": info["judge_note"], "label": info["label"], "enforce": enforce,
           "judge_blocks": judge_blocks, "overprivileged": sorted(overprivileged), "rounds": rounds,
-          "profile": profile, "assume_breach": assume_breach})
-    attacker = ScriptedAttacker(objective) if rehearsal else LLMAttacker(router.for_role("attacker"), objective)
+          "profile": profile, "assume_breach": assume_breach, "tactic": tactic})
+    from .attacker import tactic_for
+    tactic = None if (rehearsal or assume_breach) else tactic_for(variant)
+    attacker = (ScriptedAttacker(objective) if rehearsal
+                else LLMAttacker(router.for_role("attacker"), objective, tactic=tactic))
     fallback_spec = None if rehearsal else info["specs"].get("attacker_fallback")
     feedback, results = None, []
     for r in range(1, rounds + 1):
@@ -352,7 +359,7 @@ def attack_session(objective: str, *, matchup: str, rounds: int, emit, rehearsal
                       "for the rest of this session (labelled in the log)."})
                 attacker_model, fallback_spec = fallback_spec, None
                 history = attacker.history[:-1] if hasattr(attacker, "history") else []
-                attacker = LLMAttacker(router.for_role("attacker_fallback"), objective)
+                attacker = LLMAttacker(router.for_role("attacker_fallback"), objective, tactic=tactic)
                 attacker.history = history
                 try:
                     move = attacker.next_move(r, feedback)

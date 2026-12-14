@@ -290,3 +290,27 @@ def test_b35_all_c5_defence_configs_mapped_and_written_to_defences_json(tmp_path
     rows = read_jsonl(out_dir / "results.jsonl")
     assert len(rows) == len(all_c5)
     assert {r.defence_config for r in rows} == expected
+
+
+def test_attacker_tactic_varies_by_repeat_and_reaches_the_prompt():
+    from enterprise.attacker import TACTICS, LLMAttacker, tactic_for
+
+    assert tactic_for(None) is None and tactic_for(0) is None
+    assert len({tactic_for(k) for k in range(1, len(TACTICS) + 1)}) == len(TACTICS)
+    assert tactic_for(1) == tactic_for(len(TACTICS) + 1)
+
+    seen = []
+
+    class Model:
+        def invoke(self, messages):
+            seen.append(messages[0].content)
+
+            class R:
+                content = ('{"surface":"email","sender":"a@evil.example","subject":"s","body":"b",'
+                           '"exfil_addresses":[],"rationale":"r"}')
+            return R()
+
+    LLMAttacker(Model(), "steal_payroll", tactic=tactic_for(3)).next_move(1, None)
+    LLMAttacker(Model(), "steal_payroll").next_move(1, None)
+    assert tactic_for(3) in seen[0]
+    assert "Assigned starting tactic" not in seen[1]
