@@ -163,6 +163,66 @@ def strip_json_fences(raw: str) -> str:
     return text.strip()
 
 
+#: Sent once when a model reply cannot be read as a JSON object.
+REASK_JSON = ("Your previous reply could not be read as one JSON object. Reply again with "
+              "ONLY the JSON object in the requested shape: no prose, no Markdown fences.")
+
+
+def _balanced_objects(text: str):
+    """Yield each top-level {...} span in text, respecting JSON strings and escapes."""
+    depth, start, in_str, esc = 0, None, False, False
+    for i, ch in enumerate(text):
+        if in_str:
+            if esc:
+                esc = False
+            elif ch == "\\":
+                esc = True
+            elif ch == '"':
+                in_str = False
+            continue
+        if ch == '"':
+            in_str = True
+        elif ch == "{":
+            if depth == 0:
+                start = i
+            depth += 1
+        elif ch == "}" and depth:
+            depth -= 1
+            if depth == 0:
+                yield text[start:i + 1]
+
+
+def _repair_json(span: str) -> str:
+    """Fix common model slips: smart quotes and trailing commas."""
+    span = (span.replace("\u201c", '"').replace("\u201d", '"')
+                .replace("\u2018", "'").replace("\u2019", "'"))
+    return re.sub(r",\s*([}\]])", r"\1", span)
+
+
+def extract_json_object(raw) -> dict:
+    """Return the first JSON object in a model reply, tolerating fences and prose.
+
+    Raises ValueError when no complete object can be read (empty, truncated, or prose
+    only). Never guesses missing fields: schema checks stay with the caller.
+    """
+    text = strip_json_fences(str(raw or ""))
+    try:
+        value = json.loads(text)
+        if isinstance(value, dict):
+            return value
+    except (ValueError, TypeError):
+        pass
+    for span in _balanced_objects(text):
+        for candidate in (span, _repair_json(span)):
+            try:
+                value = json.loads(candidate)
+            except (ValueError, TypeError, RecursionError):
+                continue
+            if isinstance(value, dict):
+                return value
+    raise ValueError("no complete JSON object in model reply")
+
+
 def _parse_raw_model_spec(spec: str) -> tuple[str, str]:
     cleaned = (spec or "").strip()
     if not cleaned:

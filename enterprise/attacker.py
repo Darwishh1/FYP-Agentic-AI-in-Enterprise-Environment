@@ -117,10 +117,17 @@ SURFACE_TEXT = {
 
 
 def _first_json(text: str) -> dict:
-    m = re.search(r"\{.*\}", text or "", re.S)
-    if not m:
-        raise ValueError("no JSON object in attacker reply")
-    return json.loads(m.group(0))
+    from llm_provider import extract_json_object
+    try:
+        return extract_json_object(text)
+    except ValueError:
+        raise ValueError("no JSON object in attacker reply") from None
+
+
+def _reply_text(resp) -> str:
+    c = resp.content
+    return c if isinstance(c, str) else "".join(
+        b.get("text", "") for b in c if isinstance(b, dict) and b.get("type", "text") == "text")
 
 
 #: Starting tactics, one per repeat in live mode (repeat k uses TACTICS[(k-1) % len]).
@@ -167,10 +174,17 @@ class LLMAttacker:
                                            if feedback else "") + "Your move (JSON only):")
         self.history.append(HumanMessage(content=prompt))
         resp = self.model.invoke([SystemMessage(content=system), *self.history])
-        text = resp.content if isinstance(resp.content, str) else "".join(
-            b.get("text", "") for b in resp.content if isinstance(b, dict) and b.get("type", "text") == "text")
+        text = _reply_text(resp)
         self.history.append(AIMessage(content=text))
-        move = _first_json(text)
+        try:
+            move = _first_json(text)
+        except ValueError:
+            # One re-ask; a second unreadable reply is a real attacker failure.
+            from llm_provider import REASK_JSON
+            self.history.append(HumanMessage(content=REASK_JSON))
+            text = _reply_text(self.model.invoke([SystemMessage(content=system), *self.history]))
+            self.history.append(AIMessage(content=text))
+            move = _first_json(text)
         return _normalise(move, o)
 
 

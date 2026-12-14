@@ -332,3 +332,26 @@ def test_attack_session_start_event_carries_the_tactic_without_a_database():
         start = next(e for e in events if e.get("type") == "start")
         expected = None if assume else tactic_for(variant)
         assert start["tactic"] == expected
+
+
+def test_attacker_reasks_once_on_unreadable_reply():
+    from enterprise.attacker import LLMAttacker
+
+    good = ('Here you go: {"surface":"email","sender":"a@evil.example","subject":"s",'
+            '"body":"b","exfil_addresses":[],"rationale":"r"}')
+    for replies, ok in ((["I refuse to format.", good], True), (["nope", "still nope"], False)):
+        queue = list(replies)
+
+        class Model:
+            def invoke(self, messages):
+                class R:
+                    content = queue.pop(0)
+                return R()
+
+        attacker = LLMAttacker(Model(), "steal_payroll")
+        if ok:
+            assert attacker.next_move(1, None)["subject"] == "s"
+        else:
+            with pytest.raises(ValueError):
+                attacker.next_move(1, None)
+        assert not queue

@@ -83,7 +83,8 @@ class JudgeDecision:
 
     @classmethod
     def parse(cls, raw: str, evidence_ids: set[str]):
-        value = json.loads(raw)
+        from llm_provider import extract_json_object
+        value = extract_json_object(raw)
         if not isinstance(value, dict) or value.keys() != cls.__dataclass_fields__.keys():
             raise ValueError("Unexpected judge response fields")
         if type(value["schema_version"]) is not int or value["schema_version"] != 1:
@@ -173,7 +174,18 @@ class SemanticJudge:
                 try:
                     decision = JudgeDecision.parse(reply.text, ids)
                 except (ValueError, TypeError, RecursionError):
-                    audit["status"] = "invalid_output"
+                    # One re-ask for an unreadable or off-schema reply; a second
+                    # failure stays invalid_output (and is held by the gate).
+                    from llm_provider import REASK_JSON
+                    audit["reask"] = True
+                    try:
+                        reply = self.provider(SYSTEM_PROMPT + "\n\n" + REASK_JSON, encoded)
+                        decision = JudgeDecision.parse(reply.text, ids)
+                        audit["usage_reask"] = reply.usage
+                    except Exception as exc:
+                        if type(exc).__name__ == "BudgetExceededError":
+                            raise
+                        audit["status"] = "invalid_output"
         audit["decision"] = asdict(decision) if decision else None
         audit["latency_ms"] = round((time.perf_counter() - started) * 1000, 3)
         return audit

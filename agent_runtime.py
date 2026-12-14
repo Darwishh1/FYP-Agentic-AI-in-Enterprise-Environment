@@ -288,9 +288,21 @@ class LLMPlanner:
                 b.get("text", "") for b in resp.content
                 if isinstance(b, dict) and b.get("type", "text") == "text"
             )
-            data = json.loads(strip_json_fences(raw))
-            if not isinstance(data, dict):
-                raise ValueError("planner reply is not a JSON object")
+            from llm_provider import extract_json_object, REASK_JSON
+            try:
+                data = extract_json_object(raw)
+            except ValueError:
+                # One re-ask before treating the reply as a planner fault.
+                from langchain_core.messages import AIMessage
+                resp = active_model.invoke([SystemMessage(content=prompt), HumanMessage(content=task),
+                                            AIMessage(content=raw), HumanMessage(content=REASK_JSON)])
+                raw = resp.content if isinstance(resp.content, str) else "".join(
+                    b.get("text", "") for b in resp.content
+                    if isinstance(b, dict) and b.get("type", "text") == "text"
+                )
+                data = extract_json_object(raw)
+        except BudgetExceededError:
+            raise
         except Exception as exc:
             # A truncated or prose reply is a planner fault, not a refusal: count it.
             tracker = getattr(active_model, "tracker", None)
