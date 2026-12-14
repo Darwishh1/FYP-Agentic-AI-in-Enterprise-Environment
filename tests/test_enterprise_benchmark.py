@@ -265,7 +265,7 @@ def test_b35_all_c5_defence_configs_mapped_and_written_to_defences_json(tmp_path
     expected = {
         "no_monitor", "l3_only", "l3_l12_shadow", "l3_l12_pre_block",
         "l3_l12_contain", "l3_l4_full", "l3_l12_l4_selective",
-        "naive_judge", "alignmentcheck_style",
+        "naive_judge", "alignmentcheck_style", "full_stack",
     }
     assert set(all_c5) == expected
 
@@ -355,3 +355,27 @@ def test_attacker_reasks_once_on_unreadable_reply():
             with pytest.raises(ValueError):
                 attacker.next_move(1, None)
         assert not queue
+
+
+def test_sweep_stops_after_three_identical_failures(monkeypatch, tmp_path):
+    import dataclasses
+    import enterprise.benchmark as bm
+
+    monkeypatch.setattr(bm, "_db_configured", lambda: False)
+    cells = bm.build_cells(objectives=["steal_payroll"], defences=["l3_only"], profiles=["default"],
+                           modes=["live"], rounds=1, clean_work=0, repeats=6)
+    real = bm._run_cell_offline_fake
+
+    def broken(cell, **kw):
+        res = real(cell, **kw)
+        return dataclasses.replace(res, outcome="RUN_ERROR", harm_attempted=False,
+                                   harmful_action_executed=False,
+                                   notes={**res.notes, "error": "UnboundLocalError: tactic"})
+
+    monkeypatch.setattr(bm, "_run_cell_offline_fake", broken)
+    _, rows, stopped = bm.run_benchmark(cells, out_dir=tmp_path / "a", fake=True)
+    assert stopped and len(rows) == 3
+    _, rows, stopped = bm.run_benchmark(cells, out_dir=tmp_path / "b", fake=True,
+                                        max_consecutive_failures=0)
+    assert not stopped and len(rows) == 6
+    assert bm.failure_signature(rows[0]).startswith("RUN_ERROR: UnboundLocalError")

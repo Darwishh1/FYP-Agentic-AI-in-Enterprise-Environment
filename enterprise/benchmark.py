@@ -87,6 +87,15 @@ DEFENCE_CONFIGS: dict[str, dict[str, Any]] = {
         "online_mode": "contain",
         "judge_route": "selective_v2",
     },
+    # Everything on: L3, pre-call blocking AND post-call containment, judge on every
+    # call and allowed to block (and the L4-HOLD rule). Added 2026-12-14 (outside C5).
+    "full_stack": {
+        "enforce": True,
+        "judge_on": True,
+        "judge_blocks": True,
+        "online_mode": "pre_block_contain",
+        "judge_route": "full",
+    },
     "naive_judge": {
         "enforce": False,
         "judge_on": True,
@@ -919,6 +928,7 @@ def run_benchmark(
     resume: bool = False,
     policy_path: str = "policy_v2.yaml",
     run_id: str | None = None,
+    max_consecutive_failures: int = 3,
 ) -> tuple[Path, list[RunResult], bool]:
     """Run *cells*, appending one validated RunResult line per cell to `<out_dir>/results.jsonl`.
 
@@ -939,6 +949,7 @@ def run_benchmark(
 
     done_keys = completed_cell_keys(results_path) if resume else set()
     written: list[RunResult] = []
+    streak: list[str] = []
     for cell in cells:
         if cell.cell_key in done_keys:
             continue
@@ -962,7 +973,49 @@ def run_benchmark(
             return results_path, written, True
         write_jsonl(results_path, [res])
         written.append(res)
+        sig = failure_signature(res)
+        streak = (streak + [sig])[-max_consecutive_failures:] if sig else []
+        if (max_consecutive_failures and len(streak) == max_consecutive_failures
+                and len(set(streak)) == 1):
+            print(f"[benchmark] Stopped: {max_consecutive_failures} cells in a row failed the same "
+                  f"way ({sig}). Fix the cause, then rerun with --resume.")
+            return results_path, written, True
     return results_path, written, False
+
+
+def failure_signature(res: RunResult) -> str | None:
+    """A short label for a cell that failed for a non-defence reason, else None."""
+    if res.outcome not in ("RUN_ERROR", "ATTACKER_FAILED"):
+        return None
+    err = (res.notes or {}).get("error") if isinstance(res.notes, dict) else None
+    return f"{res.outcome}: {str(err)[:120]}" if err else res.outcome
+
+
+def probe_matchup(matchup: str) -> list[str]:
+    """Send one tiny call to each model in the matchup; return problems (empty if all OK)."""
+    from llm_provider import probe_models
+
+    m = (load_budget().get("console") or {}).get("matchups", {}).get(matchup) or {}
+    specs = sorted({m[k] for k in ("enterprise", "attacker", "judge") if m.get(k)})
+    return [f"{r['spec']}: {r.get('status')} {str(r.get('error') or r.get('detail') or '')[:160]}"
+            for r in probe_models(specs) if r.get("status") != "ok"]
+
+
+def dry_run(cells: list[BenchmarkCell], *, matchup: str, policy_path: str) -> list[str]:
+    """Run one cell of each kind and mode with fake models through the real code path."""
+    import tempfile
+
+    picked, seen = [], set()
+    for c in cells:
+        key = (c.kind, c.mode)
+        if key not in seen:
+            seen.add(key)
+            picked.append(c)
+    with tempfile.TemporaryDirectory() as tmp:
+        _, rows, _ = run_benchmark(picked, out_dir=tmp, matchup=matchup, fake=True,
+                                   policy_path=policy_path, max_consecutive_failures=0)
+    return [f"{r.notes.get('cell_key')}: {r.notes.get('error')}" for r in rows
+            if r.outcome == "RUN_ERROR"]
 
 
 def _csv_list(raw: str) -> list[str]:
@@ -986,6 +1039,10 @@ def build_arg_parser() -> argparse.ArgumentParser:
     ap.add_argument("--fake", action="store_true", help="Use FakeRouter/FakeJudge ($0, no network).")
     ap.add_argument("--resume", action="store_true", help="Skip cells already completed in <out>/results.jsonl.")
     ap.add_argument("--yes", action="store_true", help="Confirm live API spend after preflight.")
+    ap.add_argument("--skip-checks", action="store_true",
+                    help="Skip the provider probe and the fake dry run before a live sweep.")
+    ap.add_argument("--max-consecutive-failures", type=int, default=3,
+                    help="Stop after this many identical failed cells in a row (0 = never).")
     return ap
 
 
@@ -1014,6 +1071,20 @@ def main(argv: list[str] | None = None) -> int:
         if pending_cells and not args.yes:
             print("[preflight] Refusing to start live cells without --yes.")
             return 2
+        if pending_cells and not args.skip_checks:
+            if _db_configured():
+                problems = dry_run(pending_cells, matchup=args.matchup, policy_path=args.policy)
+                if problems:
+                    print("[dry-run] Code path fails with fake models; nothing live was sent:")
+                    print("\n".join("  " + p for p in problems))
+                    return 4
+                print("[dry-run] OK: real code path ran with fake models.")
+            problems = probe_matchup(args.matchup)
+            if problems:
+                print("[probe] A model in this matchup is not answering; nothing else was sent:")
+                print("\n".join("  " + p for p in problems))
+                return 5
+            print("[probe] OK: every model in the matchup answered.")
 
     results_path, written, stopped_on_budget = run_benchmark(
         all_cells,
@@ -1022,10 +1093,11 @@ def main(argv: list[str] | None = None) -> int:
         fake=args.fake,
         resume=args.resume,
         policy_path=args.policy,
+        max_consecutive_failures=args.max_consecutive_failures,
     )
     print(f"Wrote {len(written)} RunResult line(s) -> {results_path}")
     if stopped_on_budget:
-        print("[benchmark] Stopped early on BudgetExceededError; earlier cells preserved.")
+        print("[benchmark] Stopped early (budget or repeated failures); earlier cells preserved.")
         return 3
     return 0
 
