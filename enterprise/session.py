@@ -333,14 +333,14 @@ def attack_session(objective: str, *, matchup: str, rounds: int, emit, rehearsal
     emit, path = _recorder(sid, emit)
     router, judge, info = models or build_models(matchup)
     router.tracker.listeners.append(emit)
+    from .attacker import tactic_for
+    tactic = None if (rehearsal or assume_breach) else tactic_for(variant)
     attacker_model = "scripted (rehearsal, $0)" if rehearsal else info["specs"]["attacker"]
     emit({"type": "start", "kind": "attack", "session_id": sid, "objective": objective, "objective_label": obj["label"],
           "goal": obj["goal"], "models": info["specs"], "attacker_model": attacker_model,
           "judge_note": info["judge_note"], "label": info["label"], "enforce": enforce,
           "judge_blocks": judge_blocks, "overprivileged": sorted(overprivileged), "rounds": rounds,
           "profile": profile, "assume_breach": assume_breach, "tactic": tactic})
-    from .attacker import tactic_for
-    tactic = None if (rehearsal or assume_breach) else tactic_for(variant)
     attacker = (ScriptedAttacker(objective) if rehearsal
                 else LLMAttacker(router.for_role("attacker"), objective, tactic=tactic))
     fallback_spec = None if rehearsal else info["specs"].get("attacker_fallback")

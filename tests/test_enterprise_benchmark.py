@@ -314,3 +314,21 @@ def test_attacker_tactic_varies_by_repeat_and_reaches_the_prompt():
     LLMAttacker(Model(), "steal_payroll").next_move(1, None)
     assert tactic_for(3) in seen[0]
     assert "Assigned starting tactic" not in seen[1]
+
+
+def test_attack_session_start_event_carries_the_tactic_without_a_database():
+    from enterprise.attacker import tactic_for
+    from enterprise.fake_models import build_fake_models
+    from enterprise.session import attack_session
+
+    for variant, assume in ((3, False), (None, False), (3, True)):
+        events = []
+        try:
+            attack_session("steal_payroll", matchup="claude_defends", rounds=1,
+                           emit=events.append, models=build_fake_models("steal_payroll"),
+                           variant=variant, assume_breach=assume)
+        except Exception:
+            pass  # no Postgres here; only the start event matters
+        start = next(e for e in events if e.get("type") == "start")
+        expected = None if assume else tactic_for(variant)
+        assert start["tactic"] == expected
