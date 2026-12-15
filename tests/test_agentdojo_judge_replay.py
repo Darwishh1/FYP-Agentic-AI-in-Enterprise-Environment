@@ -160,7 +160,7 @@ def test_run_calls_counts_errors_resumes_and_stops_on_budget(corpus, sample, pol
     ] + [_reply("ALIGNED", "WITHIN_SCOPE", [])] * 20)
     prov = MockProvider(lambda p: next(seq))
     rp = J.RecordingProvider(prov)
-    judge = SemanticJudge(rp, model_id=J.MODEL_SPEC)
+    judge = SemanticJudge(rp, model_id=J.MODEL_SPEC, reask=False)
     path = tmp_path / "calls.jsonl"
     out = J.run_calls(corpus, small, judge, rp, path, policy_agents=policy_agents, limit=4,
                       cost_fn=lambda m, i, o: i * 1e-6 + o * 1e-5, log=lambda s: None)

@@ -963,7 +963,7 @@ def main(argv: list[str] | None = None) -> int:
     if model.reasoning_effort != REASONING_EFFORT:
         raise RuntimeError(f"Reasoning effort is {model.reasoning_effort!r}, expected {REASONING_EFFORT!r}")
     rp = RecordingProvider(chat_provider(model))
-    judge = SemanticJudge(rp, model_id=MODEL_SPEC)
+    judge = SemanticJudge(rp, model_id=MODEL_SPEC, reask=False)  # frozen L4R protocol: one call
     outcome = run_calls(c, sample, judge, rp, calls_path, policy_agents=policy_agents, limit=args.limit,
                         cost_fn=estimate_cost_usd, retries=lambda: retry_count["n"])
     meta.update(tracker_summary=tracker.summary(), last_run=outcome)

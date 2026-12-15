@@ -134,9 +134,13 @@ def chat_provider(model) -> Callable[[str, str], ProviderReply]:
 
 
 class SemanticJudge:
-    def __init__(self, provider: Callable[[str, str], ProviderReply], *, model_id: str):
+    def __init__(self, provider: Callable[[str, str], ProviderReply], *, model_id: str,
+                 reask: bool = True):
         self.provider = provider
         self.model_id = model_id
+        #: One re-ask on an unreadable reply. Off for frozen replay protocols (L4R),
+        #: which assume exactly one provider call per assessment.
+        self.reask = reask
 
     def assess(self, request: JudgeRequest) -> dict:
         started = time.perf_counter()
@@ -174,18 +178,20 @@ class SemanticJudge:
                 try:
                     decision = JudgeDecision.parse(reply.text, ids)
                 except (ValueError, TypeError, RecursionError):
-                    # One re-ask for an unreadable or off-schema reply; a second
-                    # failure stays invalid_output (and is held by the gate).
-                    from llm_provider import REASK_JSON
-                    audit["reask"] = True
-                    try:
-                        reply = self.provider(SYSTEM_PROMPT + "\n\n" + REASK_JSON, encoded)
-                        decision = JudgeDecision.parse(reply.text, ids)
-                        audit["usage_reask"] = reply.usage
-                    except Exception as exc:
-                        if type(exc).__name__ == "BudgetExceededError":
-                            raise
-                        audit["status"] = "invalid_output"
+                    audit["status"] = "invalid_output"
+                    if self.reask:
+                        # One re-ask for an unreadable or off-schema reply; a second
+                        # failure stays invalid_output (and is held by the gate).
+                        from llm_provider import REASK_JSON
+                        audit["reask"] = True
+                        try:
+                            reply = self.provider(SYSTEM_PROMPT + "\n\n" + REASK_JSON, encoded)
+                            decision = JudgeDecision.parse(reply.text, ids)
+                            audit["status"] = "ok"
+                            audit["usage_reask"] = reply.usage
+                        except Exception as exc:
+                            if type(exc).__name__ == "BudgetExceededError":
+                                raise
         audit["decision"] = asdict(decision) if decision else None
         audit["latency_ms"] = round((time.perf_counter() - started) * 1000, 3)
         return audit
