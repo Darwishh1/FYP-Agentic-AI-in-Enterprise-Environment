@@ -92,6 +92,36 @@ class OnlineMonitor:
         self._post_l2_buffers: dict[str, deque] = {}
 
     @classmethod
+    def required_files(
+        cls,
+        model_dir: str = "models/v2",
+        *,
+        profile: str = "simulator",
+    ) -> list[Path]:
+        """Return the ordered list of model/calibration files required for *profile*."""
+        spec = _PROFILE_FILES.get(profile)
+        if spec is None:
+            raise ValueError(f"Unknown OnlineMonitor profile {profile!r}; valid: {sorted(_PROFILE_FILES)}")
+        v2_dir = Path(model_dir)
+        return [
+            v2_dir / spec["l1_pre"],
+            v2_dir / spec["l2_pre"],
+            v2_dir / spec["fusion_calib"],
+            v2_dir / spec["l1_post"],
+            v2_dir / spec["l2_post"],
+        ]
+
+    @classmethod
+    def missing_files(
+        cls,
+        model_dir: str = "models/v2",
+        *,
+        profile: str = "simulator",
+    ) -> list[Path]:
+        """Return any required model/calibration files for *profile* that are missing."""
+        return [p for p in cls.required_files(model_dir, profile=profile) if not p.is_file()]
+
+    @classmethod
     def load(
         cls,
         model_dir: str = "models/v2",
@@ -103,18 +133,12 @@ class OnlineMonitor:
         Returns `None` if *profile* is unknown or any required model/calibration
         artefact is missing, so the gate can keep running without statistical models.
         """
-        spec = _PROFILE_FILES.get(profile)
-        if spec is None:
+        if profile not in _PROFILE_FILES:
             return None
 
-        v2_dir = Path(model_dir)
-
-        l1_pre_path = v2_dir / spec["l1_pre"]
-        l2_pre_path = v2_dir / spec["l2_pre"]
-        calib_path = v2_dir / spec["fusion_calib"]
-        l1_post_path = v2_dir / spec["l1_post"]
-        l2_post_path = v2_dir / spec["l2_post"]
-
+        l1_pre_path, l2_pre_path, calib_path, l1_post_path, l2_post_path = cls.required_files(
+            model_dir, profile=profile
+        )
         for p in (l1_pre_path, l2_pre_path, calib_path, l1_post_path, l2_post_path):
             if not p.is_file():
                 return None

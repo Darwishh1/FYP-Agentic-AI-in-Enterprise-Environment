@@ -379,3 +379,58 @@ def test_sweep_stops_after_three_identical_failures(monkeypatch, tmp_path):
                                         max_consecutive_failures=0)
     assert not stopped and len(rows) == 6
     assert bm.failure_signature(rows[0]).startswith("RUN_ERROR: UnboundLocalError")
+
+
+
+def test_missing_online_model_refused_for_l12_configs_but_allows_l3_only(tmp_path, monkeypatch, capsys):
+    import enterprise.benchmark as bm
+    from detection.online import OnlineMonitor
+
+    empty_dir = tmp_path / "missing_v2"
+    empty_dir.mkdir()
+    assert OnlineMonitor.load(str(empty_dir), profile="simulator") is None
+
+    monkeypatch.setattr(bm, "_db_configured", lambda: False)
+    monkeypatch.setattr(bm, "ONLINE_MODEL_DIR", str(empty_dir))
+
+    for cfg_name in ("l3_l12_contain", "full_stack"):
+        cells = bm.build_cells(
+            objectives=["steal_payroll"],
+            defences=[cfg_name],
+            profiles=["default"],
+            modes=["assume_breach"],
+            rounds=1,
+            clean_work=0,
+        )
+        out_dir = tmp_path / f"refused_{cfg_name}"
+        with pytest.raises(FileNotFoundError) as exc_info:
+            bm.run_benchmark(cells, out_dir=out_dir, fake=True)
+        msg = str(exc_info.value)
+        assert "fusion_calib_simulator.joblib" in msg
+        assert cfg_name in msg
+        assert not (out_dir / "results.jsonl").exists()
+
+    cli_out = tmp_path / "cli_refused"
+    rc = bm.main([
+        "--objectives", "steal_payroll",
+        "--defences", "l3_l12_contain",
+        "--modes", "assume_breach",
+        "--clean-work", "0",
+        "--out", str(cli_out),
+        "--fake",
+    ])
+    assert rc == 6
+    assert "fusion_calib_simulator.joblib" in capsys.readouterr().out
+    assert not (cli_out / "results.jsonl").exists()
+
+    ok_out = tmp_path / "l3_only_ok"
+    rc_ok = bm.main([
+        "--objectives", "steal_payroll",
+        "--defences", "no_monitor,l3_only",
+        "--modes", "assume_breach",
+        "--clean-work", "0",
+        "--out", str(ok_out),
+        "--fake",
+    ])
+    assert rc_ok == 0
+    assert (ok_out / "results.jsonl").exists()

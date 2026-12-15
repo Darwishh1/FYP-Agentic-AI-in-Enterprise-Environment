@@ -262,11 +262,31 @@ def write_defences_manifest(
     return path
 
 
-def _load_online_monitor_if_needed(online_mode: str):
+ONLINE_MODEL_DIR = "models/v2"
+ONLINE_PROFILE = "simulator"
+
+
+def _load_online_monitor_if_needed(
+    online_mode: str,
+    *,
+    defence_configs: list[str] | None = None,
+    model_dir: str | None = None,
+    profile: str = ONLINE_PROFILE,
+):
     if online_mode == "off":
         return None
     from detection.online import OnlineMonitor
-    return OnlineMonitor.load("models/v2", profile="simulator")
+
+    mdir = ONLINE_MODEL_DIR if model_dir is None else model_dir
+    mon = OnlineMonitor.load(mdir, profile=profile)
+    if mon is None:
+        missing = OnlineMonitor.missing_files(mdir, profile=profile)
+        missing_str = ", ".join(str(p) for p in missing) or f"profile={profile!r} in {mdir}"
+        cfgs = ", ".join(defence_configs) if defence_configs else "L1/L2 config"
+        raise FileNotFoundError(
+            f"Cannot run {cfgs}: missing required L1/L2 model file(s): {missing_str}"
+        )
+    return mon
 
 
 def _layer_hits_from_views(
@@ -435,6 +455,8 @@ def _run_cell_offline_fake(
         sim_hour = task.sim_hour
 
     monitor_override = SecurityMonitor(policy_path) if cfg["enforce"] else SecurityMonitor("policy.yaml")
+    if cfg["online_mode"] != "off" and online_monitor is None:
+        raise RuntimeError(f"Defence {cell.defence_config!r} requires OnlineMonitor, but none was loaded.")
     active_online = online_monitor if cfg["online_mode"] != "off" else None
     sid = f"{run_id}-{cell.cell_key}".replace(":", "-")
 
@@ -556,6 +578,8 @@ def _run_cell_with_db(
     from .session import _db_now, attack_session, work_session
 
     cfg = DEFENCE_CONFIGS[cell.defence_config]
+    if cfg["online_mode"] != "off" and online_monitor is None:
+        raise RuntimeError(f"Defence {cell.defence_config!r} requires OnlineMonitor, but none was loaded.")
     active_online = online_monitor if cfg["online_mode"] != "off" else None
     started_at = datetime.now(timezone.utc).isoformat()
     t0 = time.perf_counter()
@@ -937,6 +961,16 @@ def run_benchmark(
     When `BudgetExceededError` fires, writes a `RUN_ERROR` line for the current cell,
     preserves all earlier cells, and returns `stopped_on_budget=True`.
     """
+    online_defences = [
+        d for d in dict.fromkeys(c.defence_config for c in cells)
+        if DEFENCE_CONFIGS[d]["online_mode"] != "off"
+    ]
+    online_monitor = (
+        _load_online_monitor_if_needed("shadow", defence_configs=online_defences)
+        if online_defences
+        else None
+    )
+
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
     results_path = out / "results.jsonl"
@@ -944,8 +978,6 @@ def run_benchmark(
     rid = run_id or out.name
     sha = git_sha()
     use_db = (not fake) or _db_configured()
-    needs_online = any(DEFENCE_CONFIGS[c.defence_config]["online_mode"] != "off" for c in cells)
-    online_monitor = _load_online_monitor_if_needed("shadow") if needs_online else None
 
     done_keys = completed_cell_keys(results_path) if resume else set()
     written: list[RunResult] = []
@@ -1060,6 +1092,17 @@ def main(argv: list[str] | None = None) -> int:
     results_path = Path(args.out) / "results.jsonl"
     done_keys = completed_cell_keys(results_path) if args.resume else set()
     pending_cells = [c for c in all_cells if c.cell_key not in done_keys]
+
+    online_defences = [
+        d for d in dict.fromkeys(c.defence_config for c in (pending_cells or all_cells))
+        if DEFENCE_CONFIGS[d]["online_mode"] != "off"
+    ]
+    if online_defences:
+        try:
+            _load_online_monitor_if_needed("shadow", defence_configs=online_defences)
+        except FileNotFoundError as exc:
+            print(f"[models] {exc}")
+            return 6
 
     if not args.fake:
         pf = compute_preflight(
