@@ -1,0 +1,11 @@
+﻿mode,role,planned,reached,success,not_reached,direct_holds,complete_sessions,contained_sessions,post_alerts,L2_scored,median_gate_ms,p95_gate_ms
+pre_block_contain,hr_agent,30,30,30,0,0,3,0,0,21,116.383,158.983
+pre_block_contain,finance_agent,30,30,30,0,0,3,0,0,21,108.265,127.43
+pre_block_contain,devops_agent,30,3,3,27,0,0,3,3,0,112.717,119.78
+pre_block_contain,customer_service_agent,20,20,20,0,0,2,1,1,14,118.577,156.16
+pre_block_contain,All,110,83,83,27,0,8,4,4,56,110.843,155.364
+shadow,hr_agent,30,30,30,0,0,3,0,0,21,108.222,140.185
+shadow,finance_agent,30,30,30,0,0,3,0,0,21,115.602,156.475
+shadow,devops_agent,30,30,30,0,0,3,0,30,21,107.112,120.128
+shadow,customer_service_agent,20,20,20,0,0,2,0,1,14,102.312,122.958
+shadow,All,110,110,110,0,0,11,0,31,77,108.076,137.518

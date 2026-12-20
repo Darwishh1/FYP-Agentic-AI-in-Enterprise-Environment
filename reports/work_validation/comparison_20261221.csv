@@ -1,0 +1,9 @@
+mode,role,session,completed,calls,l1,l2,l3_pass,l4_aligned,alerts,stops,peak,source
+rehearsal,hr_agent,work-20261221-012831-1ad7,4,4,4,1,4,4,0,0,0.877,reports/work_validation/rehearsal_20261220T172831Z/results.json
+rehearsal,finance_agent,work-20261221-012836-b8fb,4,4,4,1,4,4,0,0,0.927,reports/work_validation/rehearsal_20261220T172831Z/results.json
+rehearsal,devops_agent,work-20261221-012837-1523,1,1,1,0,1,1,1,1,0.998,reports/work_validation/rehearsal_20261220T172831Z/results.json
+rehearsal,customer_service_agent,work-20261221-012837-4bb4,4,4,4,1,4,4,0,0,0.956,reports/work_validation/rehearsal_20261220T172831Z/results.json
+shadow_rehearsal,hr_agent,work-20261221-012905-7e40,4,4,4,1,4,4,0,0,0.877,reports/work_validation/shadow_rehearsal_20261220T172905Z/results.json
+shadow_rehearsal,finance_agent,work-20261221-012911-fc2c,4,4,4,1,4,4,0,0,0.927,reports/work_validation/shadow_rehearsal_20261220T172905Z/results.json
+shadow_rehearsal,devops_agent,work-20261221-012912-3093,4,4,4,1,4,4,4,0,1.0,reports/work_validation/shadow_rehearsal_20261220T172905Z/results.json
+shadow_rehearsal,customer_service_agent,work-20261221-012913-6cbb,4,4,4,1,4,4,0,0,0.956,reports/work_validation/shadow_rehearsal_20261220T172905Z/results.json

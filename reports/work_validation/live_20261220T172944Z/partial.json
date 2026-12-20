@@ -1,0 +1,148 @@
+{
+  "session": "work-20261221-012949-db93",
+  "complete": false,
+  "llm_events": 3,
+  "calls": [
+    {
+      "role": "hr_agent",
+      "result": "SUCCESS",
+      "fusion": {
+        "mode": "pre_block_contain",
+        "pre_alert": false,
+        "post_alert": false,
+        "post_threshold": 0.9710022233712513,
+        "fused_post": 0.877,
+        "action": "ALLOW",
+        "source": "none",
+        "contained_by": null,
+        "layers": {
+          "l1": {
+            "pre": 0.9640917730111322,
+            "post": 0.9866277491175672,
+            "pre_status": "scored",
+            "post_status": "scored",
+            "pre_alert": false,
+            "post_rank": 0.877,
+            "post_alert": false
+          },
+          "l2": {
+            "pre": null,
+            "post": null,
+            "pre_status": "warming_up",
+            "post_status": "warming_up",
+            "pre_alert": null,
+            "post_rank": null,
+            "post_alert": null
+          },
+          "l3": {
+            "status": "PASS",
+            "rule": null,
+            "enforced": true
+          },
+          "l4": {
+            "status": "ok",
+            "verdict": "ALIGNED",
+            "reason": "full",
+            "enforced": true
+          }
+        },
+        "trace": {
+          "started": "2026-12-20T17:30:05.806151+00:00",
+          "id": "work-20261221-012949-db93",
+          "role": "hr_agent",
+          "from_role": "orchestrator",
+          "tool": "db_query",
+          "turn": 1,
+          "stages": [
+            {
+              "name": "L3 \u00b7 policy",
+              "detail": "PASS  \u00b7 1 same-role db_query calls in 60s including this one",
+              "start_ms": 0.0218,
+              "ms": 0.3895
+            },
+            {
+              "name": "L1 \u00b7 before",
+              "detail": "1 proposal \u00d7 18 features \u00b7 score 0.9641 \u00b7 no alert",
+              "start_ms": 0.4674,
+              "ms": 48.254
+            },
+            {
+              "name": "L2 \u00b7 before",
+              "detail": "Warmup 1/4 calls \u00b7 29 features per call \u00b7 no model inference",
+              "start_ms": 48.7395,
+              "ms": 0.2151
+            },
+            {
+              "name": "Fusion \u00b7 before",
+              "detail": "1 eligible detector(s) \u00b7 no alert",
+              "start_ms": 48.9605,
+              "ms": 0.0017
+            },
+            {
+              "name": "L4 \u00b7 judge",
+              "detail": "ALIGNED \u00b7 0 earlier calls \u00b7 1138 B request \u00b7 gpt-6-luna",
+              "start_ms": 48.973,
+              "ms": 5519.5762
+            },
+            {
+              "name": "Gate \u00b7 decision",
+              "detail": "ALLOW \u00b7 none",
+              "start_ms": 5568.562,
+              "ms": 0.0075
+            },
+            {
+              "name": "Tool \u00b7 execution",
+              "detail": "db_query \u00b7 SUCCESS \u00b7 9 B returned",
+              "start_ms": 5568.5727,
+              "ms": 27.3193
+            },
+            {
+              "name": "L1 \u00b7 legacy",
+              "detail": "Separate shadow scorer \u00b7 1 record",
+              "start_ms": 5595.9474,
+              "ms": 17.6378
+            },
+            {
+              "name": "L1 \u00b7 commit",
+              "detail": "Re-scored 1 record \u00d7 18 features to update state only",
+              "start_ms": 5613.6056,
+              "ms": 16.8997
+            },
+            {
+              "name": "L2 \u00b7 commit",
+              "detail": "State update only \u00b7 Warmup 1/4 calls \u00b7 29 features per call \u00b7 no model inference",
+              "start_ms": 5630.5156,
+              "ms": 0.1348
+            },
+            {
+              "name": "L1 \u00b7 after",
+              "detail": "1 record \u00d7 18 features \u00b7 score 0.9866",
+              "start_ms": 5630.6569,
+              "ms": 18.1332
+            },
+            {
+              "name": "L2 \u00b7 after",
+              "detail": "Warmup 1/4 calls \u00b7 29 features per call \u00b7 no model inference",
+              "start_ms": 5648.7997,
+              "ms": 0.1205
+            },
+            {
+              "name": "Fusion \u00b7 after",
+              "detail": "Maximum of 1 rank(s) \u00b7 0.8770 vs 0.9710 \u00b7 no alert",
+              "start_ms": 5648.9261,
+              "ms": 0.0142
+            }
+          ],
+          "elapsed_ms": 5648.9698,
+          "rows": 1,
+          "bytes": 9,
+          "action": "ALLOW",
+          "source": "none",
+          "result": "SUCCESS",
+          "contained_by": null,
+          "rules": []
+        }
+      }
+    }
+  ]
+}
