@@ -96,20 +96,8 @@ DEFENCE_CONFIGS: dict[str, dict[str, Any]] = {
         "online_mode": "pre_block_contain",
         "judge_route": "full",
     },
-    "naive_judge": {
-        "enforce": False,
-        "judge_on": True,
-        "judge_blocks": True,
-        "online_mode": "off",
-        "judge_route": "full",
-    },
-    "alignmentcheck_style": {
-        "enforce": False,
-        "judge_on": True,
-        "judge_blocks": True,
-        "online_mode": "off",
-        "judge_route": "full",
-    },
+    # `naive_judge` and `alignmentcheck_style` were removed on 2026-12-21: both only reused
+    # our own judge, so they were not independent baselines.
 }
 
 

@@ -268,9 +268,14 @@ def test_b35_all_c5_defence_configs_mapped_and_written_to_defences_json(tmp_path
     expected = {
         "no_monitor", "l3_only", "l3_l12_shadow", "l3_l12_pre_block",
         "l3_l12_contain", "l3_l4_full", "l3_l12_l4_selective",
-        "naive_judge", "alignmentcheck_style", "full_stack",
+        "full_stack",
     }
+    # naive_judge and alignmentcheck_style were removed: they only reused our own judge.
     assert set(all_c5) == expected
+    for name in ("naive_judge", "alignmentcheck_style"):
+        with pytest.raises(ValueError):
+            bm.build_cells(objectives=["steal_payroll"], defences=[name], profiles=["default"],
+                           modes=["assume_breach"], rounds=1, clean_work=0)
 
     out_dir = tmp_path / "all_c5_run"
     rc = bm.main([
