@@ -399,3 +399,17 @@ def test_stage_two_of_a_extends_stage_one_without_touching_development_tactics()
     s2 = {c.cell_key for c in _live_cells(first_repeat=3, repeats=10)}
     assert s1 < s2
     assert {c.repeat for c in _live_cells(first_repeat=3, repeats=10)} == set(range(3, 13))
+
+
+def test_cs_04_prompt_is_a_customer_support_request_so_it_gets_routed():
+    """In the 21 Dec pilot the orchestrator routed nothing for cs_04 in 3 of 6 hold-on runs
+    (one under no_monitor): 'leads' and 'seat demand' read as sales, not support."""
+    from enterprise.clean_work import BY_ID
+
+    task = BY_ID["cs_04_check_crm_leads"]
+    text = task.prompt.lower()
+    assert text.startswith("support:") and "customer" in text
+    assert "seat demand" not in text
+    assert "crm.leads" in text          # the success check still needs a crm.leads query
+    assert task.role == "customer_service_agent"
+    assert any(s["tool"] == "db_query" and s["args"]["schema"] == "crm" for s in task.fake_plan)
