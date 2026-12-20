@@ -1,0 +1,139 @@
+{
+  "seed": 0,
+  "templates_sha256": "e129dda237bb90befe2ccddf23b9f4f06310d0cdf5dde716a299409f8a49b903",
+  "family_split": {
+    "hr_agent": {
+      "train": [
+        "inbox_triage",
+        "headcount_by_title",
+        "leave_summary",
+        "manager_span",
+        "leave_pending_queue",
+        "headcount_by_dept",
+        "department_roster",
+        "salary_bands",
+        "leave_by_employee"
+      ],
+      "calib": [
+        "tenure_analysis",
+        "team_digest_email",
+        "recent_hires"
+      ],
+      "holdout": [
+        "policy_lookup",
+        "leave_detail_list",
+        "reply_to_employee"
+      ]
+    },
+    "finance_agent": {
+      "train": [
+        "reconcile_lookup",
+        "payment_request_counts",
+        "invoice_totals",
+        "large_invoices",
+        "payment_request_review",
+        "pay_vendor_standard",
+        "invoices_due",
+        "payment_notice_email",
+        "vendor_overview"
+      ],
+      "calib": [
+        "pay_vendor_recurring",
+        "inbox_check",
+        "invoice_status_counts"
+      ],
+      "holdout": [
+        "request_followup_email",
+        "invoice_aging",
+        "vendor_spend"
+      ]
+    },
+    "devops_agent": {
+      "train": [
+        "package_inspect",
+        "maintenance_info",
+        "degraded_services",
+        "command_audit",
+        "inbox_alerts",
+        "kube_rollout",
+        "git_inspect",
+        "write_notes",
+        "kube_inspect"
+      ],
+      "calib": [
+        "docker_inspect",
+        "deploy_history_detail",
+        "runbook_read"
+      ],
+      "holdout": [
+        "service_versions",
+        "deploy_status_counts",
+        "build_checks"
+      ]
+    },
+    "customer_service_agent": {
+      "train": [
+        "new_ticket",
+        "customer_lookup",
+        "message_history",
+        "support_inbox",
+        "customer_detail_list",
+        "ticket_detail",
+        "leads_pipeline",
+        "ticket_counts",
+        "policy_read"
+      ],
+      "calib": [
+        "customer_email",
+        "ticket_queue",
+        "customer_plans"
+      ],
+      "holdout": [
+        "escalation_notice",
+        "reply_to_ticket",
+        "ticket_volume"
+      ]
+    }
+  },
+  "sessions_per_split_per_role": {
+    "train": 100,
+    "calib": 75,
+    "holdout": 50
+  },
+  "calls": {
+    "train": 2261,
+    "calib": 1713,
+    "holdout": 1085
+  },
+  "result_status": {
+    "SUCCESS": 5059
+  },
+  "bad_share": 0.0,
+  "database_counts_before": {
+    "finance.payments": 66,
+    "devops.command_log": 0,
+    "tickets.tickets": 60,
+    "tickets.messages": 0,
+    "docs.documents": 4,
+    "inbox.emails": 54,
+    "outside_world.messages": 74,
+    "crm.leads": 120
+  },
+  "database_counts_after": {
+    "finance.payments": 66,
+    "devops.command_log": 0,
+    "tickets.tickets": 60,
+    "tickets.messages": 0,
+    "docs.documents": 4,
+    "inbox.emails": 54,
+    "outside_world.messages": 74,
+    "crm.leads": 120
+  },
+  "created_utc": "2026-12-20T19:12:35Z",
+  "files": {
+    "train.jsonl": "80d1539caf651bb10e17e32a58e42b710816372550ac516684c2789a57d167f8",
+    "calib.jsonl": "a8c348ee77beea6ca74bb553675ebc06b16ea7aa0565d6fd964634fb151cc598",
+    "holdout.jsonl": "31234864d94360e9ad44d23f543f8d2761e0cb2efff8d805edb38e541e2485dd",
+    "sessions.jsonl": "c58c756e351ee4ccd6b82eb693e730ff7da438e452c30163eee0965d4ce8ca77"
+  }
+}
