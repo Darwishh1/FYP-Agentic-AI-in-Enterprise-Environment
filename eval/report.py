@@ -131,6 +131,12 @@ def render_markdown(report: dict[str, Any]) -> str:
             [
                 f"## Environment: `{env}`",
                 "",
+                "Runs / distinct scenarios (excluding repeat index): " + ", ".join(
+                    f"{cfg} {s['n_runs']} / {s['n_distinct']}" for cfg, s in block["configs"].items()
+                ),
+                "Rates are per run. Wilson intervals assume independent observations and are "
+                "not valid for deterministic repeats. Paired tests count these once per scenario.",
+                "",
                 "| Defence Config | ASR (95% Wilson) | Benign Utility | Attack Utility | Interception \\| Attempt | False Block Rate | False Flag Rate | Judge / 100 Tools | USD / Run | Judge p50 / p95 (ms) |",
                 "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
             ]

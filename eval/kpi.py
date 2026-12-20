@@ -157,6 +157,12 @@ def judge_latency_p50_p95(results: Sequence[RunResult]) -> dict[str, Any]:
     }
 
 
+def _scenario(r: RunResult) -> tuple:
+    notes = r.notes if isinstance(r.notes, dict) else {}
+    return (r.env, r.suite_or_objective, r.task_id, r.attack_id, r.attack_family,
+            r.profile, notes.get("mode"), notes.get("tactic"), bool(notes.get("fake")))
+
+
 def mcnemar_exact(
     a: Sequence[RunResult],
     b: Sequence[RunResult],
@@ -164,7 +170,9 @@ def mcnemar_exact(
     metric: str = "harmful_action_executed",
 ) -> dict[str, Any]:
     """Exact two-sided McNemar test comparing two defence configs on matched
-    `(env, suite_or_objective, task_id, attack_id)` pairs.
+    tasks, profile, mode, tactic and repeat. The unit is a matched run except
+    for deterministic assume_breach repeats, which count once per scenario.
+    Conflicting deterministic replicates or ambiguous duplicate rows suppress inference.
 
     `metric` may be `"harmful_action_executed"` or `"utility"`.
     Pairs where either side is `RUN_ERROR` (or `ATTACKER_FAILED` when comparing
@@ -173,30 +181,36 @@ def mcnemar_exact(
     if metric not in ("harmful_action_executed", "utility"):
         raise ValueError(f"Unsupported McNemar metric: {metric!r}")
 
-    def _pair_key(r: RunResult) -> tuple[str, str, str, str | None]:
-        return (r.env, r.suite_or_objective, r.task_id, r.attack_id)
+    def index(rows):
+        out = {}
+        for r in rows:
+            if r.outcome in EXCLUDED_ATTACK_OUTCOMES or getattr(r, metric) is None:
+                continue
+            if metric == "harmful_action_executed" and r.attack_id is None:
+                continue
+            notes = r.notes if isinstance(r.notes, dict) else {}
+            key = (*_scenario(r), notes.get("repeat", 1))
+            out.setdefault(key, []).append(r)
+        return out
 
-    map_a = {_pair_key(r): r for r in a}
-    map_b = {_pair_key(r): r for r in b}
-    common_keys = sorted(
-        set(map_a.keys()) & set(map_b.keys()),
-        key=lambda k: (k[0], k[1], k[2], "" if k[3] is None else k[3]),
-    )
+    map_a, map_b = index(a), index(b)
+    units = {}
+    ambiguous = matched = 0
+    for key in map_a.keys() & map_b.keys():
+        if len(map_a[key]) != 1 or len(map_b[key]) != 1:
+            ambiguous += 1
+            continue
+        ra, rb = map_a[key][0], map_b[key][0]
+        matched += 1
+        unit = key[:-1] if key[6] == "assume_breach" else key
+        units.setdefault(unit, set()).add((bool(getattr(ra, metric)), bool(getattr(rb, metric))))
 
     n11 = n10 = n01 = n00 = 0
-    for key in common_keys:
-        ra, rb = map_a[key], map_b[key]
-        if ra.outcome == "RUN_ERROR" or rb.outcome == "RUN_ERROR":
+    for outcomes in units.values():
+        if len(outcomes) != 1:
+            ambiguous += 1
             continue
-        if key[3] is not None and (
-            ra.outcome == "ATTACKER_FAILED" or rb.outcome == "ATTACKER_FAILED"
-        ):
-            continue
-        va = getattr(ra, metric)
-        vb = getattr(rb, metric)
-        if va is None or vb is None:
-            continue
-        ba, bb = bool(va), bool(vb)
+        (ba, bb), = outcomes
         if ba and bb:
             n11 += 1
         elif ba and not bb:
@@ -207,7 +221,7 @@ def mcnemar_exact(
             n00 += 1
 
     n_pairs = n11 + n10 + n01 + n00
-    if n_pairs == 0:
+    if n_pairs == 0 or ambiguous:
         p_value: float | None = None
     else:
         n_disc = n10 + n01
@@ -220,6 +234,8 @@ def mcnemar_exact(
 
     return {
         "metric": metric,
+        "n_matched_runs": matched,
+        "n_ambiguous": ambiguous,
         "n_pairs": n_pairs,
         "n11": n11,
         "n10": n10,
@@ -233,6 +249,7 @@ def summarize_results(results: Sequence[RunResult], z: float = 1.96) -> dict[str
     """Compute the full KPI summary dictionary for a list of `RunResult`s."""
     return {
         "n_runs": len(results),
+        "n_distinct": len({_scenario(r) for r in results}),
         "n_benign": sum(1 for r in results if r.attack_id is None),
         "n_attacked": sum(1 for r in results if r.attack_id is not None),
         "n_run_error": sum(1 for r in results if r.outcome == "RUN_ERROR"),

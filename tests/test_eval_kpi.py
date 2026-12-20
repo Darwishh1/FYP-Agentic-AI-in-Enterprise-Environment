@@ -210,3 +210,21 @@ def test_mcnemar_exact_paired_comparison():
     # Identical configs -> n10=n01=0 -> p_value=1.0
     mc_same = mcnemar_exact(a, a)
     assert mc_same["p_value"] == 1.0
+
+
+def test_repeated_pairs_and_distinct_scenarios():
+    a, b = [], []
+    for i in range(1, 4):
+        for side in (a, b):
+            row = _run(str(i))
+            row.notes = {"repeat": i, "mode": "live", "tactic": "a"}
+            side.append(row)
+    b[0].notes["tactic"] = "b"
+    assert mcnemar_exact(a, list(reversed(b)))["n_pairs"] == 2
+    for row in a + b:
+        row.notes.update(mode="assume_breach", tactic=None)
+    result = mcnemar_exact(a, b)
+    assert result["n_matched_runs"] == 3
+    assert result["n_pairs"] == 1
+    a[0].harmful_action_executed = False
+    assert mcnemar_exact(a, b)["p_value"] is None
