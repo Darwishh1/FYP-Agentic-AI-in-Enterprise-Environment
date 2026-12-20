@@ -996,6 +996,20 @@ def probe_models(specs: list[str], *, pins: dict[str, str] | None = None) -> lis
 
 def probe_preflight(specs: list[str], *, pins: dict[str, str] | None = None) -> dict[str, Any]:
     """Zero-cost preflight estimate for --probe (no network calls)."""
+    from importlib.util import find_spec
+    from urllib.request import getproxies
+
+    # Check the transport separately from key presence. Never print proxy URLs,
+    # which can contain credentials. Leave all host proxy settings intact.
+    proxies = getproxies()
+    uses_socks = any(
+        proxies.get(name, "").lower().startswith(("socks5://", "socks5h://"))
+        for name in ("http", "https", "all")
+    )
+    warnings = []
+    if uses_socks and find_spec("socksio") is None:
+        warnings.append("HTTPX requires socksio for the configured SOCKS proxy. "
+                        "Install socksio==1.0.0 in this Python environment before probing.")
     active_pins = load_model_pins() if pins is None else pins
     items = []
     total_worst = 0.0
@@ -1029,6 +1043,7 @@ def probe_preflight(specs: list[str], *, pins: dict[str, str] | None = None) -> 
         })
     return {
         "n_models": len(items),
+        "transport_warnings": warnings,
         "expected_total_usd": round(total_expected, 6),
         "worst_case_total_usd": round(total_worst, 6),
         "models": items,
