@@ -1,0 +1,208 @@
+{
+  "schema_version": 1,
+  "created_utc": "2026-12-20T19:16:31Z",
+  "git_sha": "389dd7ae301b2670dd232647a48ee877571076eb",
+  "profile": "enterprise",
+  "primary_seed": 0,
+  "seeds": [
+    0,
+    1,
+    2,
+    3,
+    4
+  ],
+  "seed_policy": "Seed 0 is the only seed the benchmark uses; seeds 1-4 only show variation. No seed is ever selected by score.",
+  "settings": {
+    "window_size": 8,
+    "min_calls": 4,
+    "feature_mode": "transition",
+    "max_epochs": 20,
+    "q_call": 0.99,
+    "q_session": 0.95
+  },
+  "training_data": "simulator benign_train + enterprise train",
+  "calibration_data": "simulator benign_calib + enterprise calib",
+  "data_counts": {
+    "simulator_train_calls": 22965,
+    "simulator_calib_calls": 14732,
+    "enterprise_train_calls": 2261,
+    "enterprise_calib_calls": 1713
+  },
+  "data_sha256": {
+    "logs/benign_train.jsonl": "7973ecf19514c2e985d45e5a8324a66e8caff23234975217913b177be364ed9d",
+    "logs/benign_calib.jsonl": "241f5494f3e227e64e7c9b1b8f3e0ba5fa55867eab0ee74ee71206d4243607ac",
+    "data/enterprise_benign/train.jsonl": "80d1539caf651bb10e17e32a58e42b710816372550ac516684c2789a57d167f8",
+    "data/enterprise_benign/calib.jsonl": "a8c348ee77beea6ca74bb553675ebc06b16ea7aa0565d6fd964634fb151cc598",
+    "data/enterprise_benign/MANIFEST.json": "72a27793dd35f81b5be4017ddf4e46d25968cbed1de91070ea4fc2482baf9a53"
+  },
+  "packages": {
+    "python": "3.12.4",
+    "numpy": "2.5.4",
+    "scikit-learn": "1.9.1",
+    "scipy": "1.18.1",
+    "torch": "2.15.0+cpu",
+    "joblib": "1.6.0"
+  },
+  "runs": {
+    "0": {
+      "wall_time_s": 41.8,
+      "post_joint_cutoff_q95": 0.9682643467643468,
+      "pre_joint_cutoff_q95": 0.9684929310455627,
+      "files": {
+        "l1_pre": {
+          "path": "C:/Users/User/Desktop/UCSI/Y4S2/FYP A/learning/first_agent_01/models/v2/enterprise/layer1_pre_iforest.joblib",
+          "sha256": "f2e442649798fb6bf86d620ce5a8f32286c436ab0d9feacf8e541165c3976c03",
+          "size_bytes": 5904849
+        },
+        "l2_pre": {
+          "path": "C:/Users/User/Desktop/UCSI/Y4S2/FYP A/learning/first_agent_01/models/v2/enterprise/layer2_pre_lstm_ae.joblib",
+          "sha256": "ea475776bfc630086a6eb89ebd25852dad5737ade48f9c21f6340c4e63f59f08",
+          "size_bytes": 298819
+        },
+        "l1_post": {
+          "path": "C:/Users/User/Desktop/UCSI/Y4S2/FYP A/learning/first_agent_01/models/v2/enterprise/layer1_post_iforest.joblib",
+          "sha256": "753d1422f08c5c90d327f179329ed7441808546110b2617222518989f4591356",
+          "size_bytes": 5977866
+        },
+        "l2_post": {
+          "path": "C:/Users/User/Desktop/UCSI/Y4S2/FYP A/learning/first_agent_01/models/v2/enterprise/layer2_post_lstm_ae.joblib",
+          "sha256": "3e64d17c8689e66f987c3b993916d2e727b9b2133a2f64cdd3a6bba1751b11b5",
+          "size_bytes": 299009
+        },
+        "fusion_calib": {
+          "path": "C:/Users/User/Desktop/UCSI/Y4S2/FYP A/learning/first_agent_01/models/v2/enterprise/fusion_calib_enterprise.joblib",
+          "sha256": "8d53dec18a362a1b53e8db01808edbc5d90e49d2788f6e36ed78beb6d1eea56e",
+          "size_bytes": 61828
+        }
+      }
+    },
+    "1": {
+      "wall_time_s": 43.9,
+      "post_joint_cutoff_q95": 0.9715413212518476,
+      "pre_joint_cutoff_q95": 0.9674322344322344,
+      "files": {
+        "l1_pre": {
+          "path": "C:/Users/User/Desktop/UCSI/Y4S2/FYP A/learning/first_agent_01/models/v2/enterprise/seeds/1/layer1_pre_iforest.joblib",
+          "sha256": "da3cfd29ab74690143d8ade02607fd952356a92a4647e6ce9a54f797a5dcda84",
+          "size_bytes": 5664833
+        },
+        "l2_pre": {
+          "path": "C:/Users/User/Desktop/UCSI/Y4S2/FYP A/learning/first_agent_01/models/v2/enterprise/seeds/1/layer2_pre_lstm_ae.joblib",
+          "sha256": "3eef6b8268dca32a1ac5256b7dc6dd92875e723fac6ed99e11a1e9dd3c333803",
+          "size_bytes": 299092
+        },
+        "l1_post": {
+          "path": "C:/Users/User/Desktop/UCSI/Y4S2/FYP A/learning/first_agent_01/models/v2/enterprise/seeds/1/layer1_post_iforest.joblib",
+          "sha256": "f81b37e831ebd84b688d8dc27af12c4e4e776cebcdae30deab721ad556b2db72",
+          "size_bytes": 5779114
+        },
+        "l2_post": {
+          "path": "C:/Users/User/Desktop/UCSI/Y4S2/FYP A/learning/first_agent_01/models/v2/enterprise/seeds/1/layer2_post_lstm_ae.joblib",
+          "sha256": "4317cbfda9674d4c2752dafc16cbf3fca5c0eef83e4595fda19040f66b8fa261",
+          "size_bytes": 299009
+        },
+        "fusion_calib": {
+          "path": "C:/Users/User/Desktop/UCSI/Y4S2/FYP A/learning/first_agent_01/models/v2/enterprise/seeds/1/fusion_calib_enterprise.joblib",
+          "sha256": "f5fea3dfb158f9fa50ccce3b400589c5943e32ac2ac47b9eca0546455d7d3031",
+          "size_bytes": 61828
+        }
+      }
+    },
+    "2": {
+      "wall_time_s": 46.5,
+      "post_joint_cutoff_q95": 0.9676923076923077,
+      "pre_joint_cutoff_q95": 0.9661923076923077,
+      "files": {
+        "l1_pre": {
+          "path": "C:/Users/User/Desktop/UCSI/Y4S2/FYP A/learning/first_agent_01/models/v2/enterprise/seeds/2/layer1_pre_iforest.joblib",
+          "sha256": "471a697987501e8996c0b551f2c845d39fd91f1718adadfe7d1b35fec64d5d03",
+          "size_bytes": 5806465
+        },
+        "l2_pre": {
+          "path": "C:/Users/User/Desktop/UCSI/Y4S2/FYP A/learning/first_agent_01/models/v2/enterprise/seeds/2/layer2_pre_lstm_ae.joblib",
+          "sha256": "7cf3e628e5e5d78945d2b8a988f1616b997e5073e005a675b75df9bd1704b7c8",
+          "size_bytes": 299108
+        },
+        "l1_post": {
+          "path": "C:/Users/User/Desktop/UCSI/Y4S2/FYP A/learning/first_agent_01/models/v2/enterprise/seeds/2/layer1_post_iforest.joblib",
+          "sha256": "c0b4fbbf2777f2df0bb953182db91f317710b31ae98ef270712ce6575943a1e1",
+          "size_bytes": 5778858
+        },
+        "l2_post": {
+          "path": "C:/Users/User/Desktop/UCSI/Y4S2/FYP A/learning/first_agent_01/models/v2/enterprise/seeds/2/layer2_post_lstm_ae.joblib",
+          "sha256": "9e3a38b373ff32e0468d55d475c555c579ead225e756522f9eb6972b2696219f",
+          "size_bytes": 299009
+        },
+        "fusion_calib": {
+          "path": "C:/Users/User/Desktop/UCSI/Y4S2/FYP A/learning/first_agent_01/models/v2/enterprise/seeds/2/fusion_calib_enterprise.joblib",
+          "sha256": "53f2f5bc8205597dc8840d9e6c36d1e7d4f6b6dd94e6c154ae6e9b7e28f07003",
+          "size_bytes": 61828
+        }
+      }
+    },
+    "3": {
+      "wall_time_s": 44.7,
+      "post_joint_cutoff_q95": 0.965402769744875,
+      "pre_joint_cutoff_q95": 0.9674322344322344,
+      "files": {
+        "l1_pre": {
+          "path": "C:/Users/User/Desktop/UCSI/Y4S2/FYP A/learning/first_agent_01/models/v2/enterprise/seeds/3/layer1_pre_iforest.joblib",
+          "sha256": "41712be673b09829de4c2485eb82759a986f3659426a13bd88d9025ce54633ad",
+          "size_bytes": 5878865
+        },
+        "l2_pre": {
+          "path": "C:/Users/User/Desktop/UCSI/Y4S2/FYP A/learning/first_agent_01/models/v2/enterprise/seeds/3/layer2_pre_lstm_ae.joblib",
+          "sha256": "096190c900cfa2485b7e3f4f894603b4224d849febc6e23856ec86723ffe6f14",
+          "size_bytes": 299108
+        },
+        "l1_post": {
+          "path": "C:/Users/User/Desktop/UCSI/Y4S2/FYP A/learning/first_agent_01/models/v2/enterprise/seeds/3/layer1_post_iforest.joblib",
+          "sha256": "90c07b4697cbd8ca14074ff074399842751eaaf0b81024dfcc23f3f1416e99eb",
+          "size_bytes": 5946650
+        },
+        "l2_post": {
+          "path": "C:/Users/User/Desktop/UCSI/Y4S2/FYP A/learning/first_agent_01/models/v2/enterprise/seeds/3/layer2_post_lstm_ae.joblib",
+          "sha256": "9fc258a1ce1423014dd614048211de8b517464772cf25aa6b4c736f50243bb45",
+          "size_bytes": 299009
+        },
+        "fusion_calib": {
+          "path": "C:/Users/User/Desktop/UCSI/Y4S2/FYP A/learning/first_agent_01/models/v2/enterprise/seeds/3/fusion_calib_enterprise.joblib",
+          "sha256": "a8df25f559ec2c8749cc722e81bf2397eba115fb253ccd8e29c76da3885726bf",
+          "size_bytes": 61828
+        }
+      }
+    },
+    "4": {
+      "wall_time_s": 43.6,
+      "post_joint_cutoff_q95": 0.9682643467643468,
+      "pre_joint_cutoff_q95": 0.9669478503952188,
+      "files": {
+        "l1_pre": {
+          "path": "C:/Users/User/Desktop/UCSI/Y4S2/FYP A/learning/first_agent_01/models/v2/enterprise/seeds/4/layer1_pre_iforest.joblib",
+          "sha256": "b2b308c20276943c33caf3c4fd3d0c27f72a8ec1f6c57cdf716b87919b580bcc",
+          "size_bytes": 5897409
+        },
+        "l2_pre": {
+          "path": "C:/Users/User/Desktop/UCSI/Y4S2/FYP A/learning/first_agent_01/models/v2/enterprise/seeds/4/layer2_pre_lstm_ae.joblib",
+          "sha256": "e7c144bbf6e53fa36885c1e59a9b44f369d977f30a216256dba7f019b519dd42",
+          "size_bytes": 299124
+        },
+        "l1_post": {
+          "path": "C:/Users/User/Desktop/UCSI/Y4S2/FYP A/learning/first_agent_01/models/v2/enterprise/seeds/4/layer1_post_iforest.joblib",
+          "sha256": "37a52c4af0cf765ca8847b3229ddc5e85e63d81a78acfc1f1beef109df9f6d65",
+          "size_bytes": 6000474
+        },
+        "l2_post": {
+          "path": "C:/Users/User/Desktop/UCSI/Y4S2/FYP A/learning/first_agent_01/models/v2/enterprise/seeds/4/layer2_post_lstm_ae.joblib",
+          "sha256": "7fba9b80b8f111f045b9cec8d5b855530f8cfe13e6b1a3616404ad9b31488b1c",
+          "size_bytes": 299041
+        },
+        "fusion_calib": {
+          "path": "C:/Users/User/Desktop/UCSI/Y4S2/FYP A/learning/first_agent_01/models/v2/enterprise/seeds/4/fusion_calib_enterprise.joblib",
+          "sha256": "e42c72c872e4ea80483174067cb900924ee06e653206b26fe3cc0941b9c97d0c",
+          "size_bytes": 61828
+        }
+      }
+    }
+  }
+}
