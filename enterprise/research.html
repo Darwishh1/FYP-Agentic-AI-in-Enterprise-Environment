@@ -1,0 +1,417 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ACME · Security research</title>
+<link rel="icon" href="data:,">
+<style>
+:root{--ink:#152542;--muted:#566782;--line:#dfe6ef;--blue:#284ed6;--teal:#008278;--violet:#8543bd;--soft:#f3f6fb}
+*{box-sizing:border-box}body{margin:0;background:#f6f8fc;color:var(--ink);font:14px/1.5 "Segoe UI",system-ui,sans-serif;font-variant-numeric:tabular-nums}
+header{background:white;border-bottom:1px solid var(--line)}main,.bar{width:min(1420px,94%);margin:auto}.bar,.flex,nav,.actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.bar{min-height:70px;padding:12px 0}.flex,.bar{justify-content:space-between}.brand{display:flex;align-items:center;gap:10px;font-weight:700;font-size:18px;letter-spacing:-.5px}.brand svg{background:var(--blue);border-radius:11px;padding:7px}nav{gap:22px}a{color:var(--muted);text-decoration:none;font-weight:600}a:hover,a:focus{color:var(--blue)}main{padding:29px 0 65px;display:grid;gap:18px}
+h1,h2,h3,p{margin:0}h1{font-size:clamp(25px,3vw,34px);letter-spacing:-1.2px;font-weight:650}h2{font-size:17px;letter-spacing:-.4px}h3{font-size:14px}.eyebrow,th{font-size:11px;letter-spacing:1.1px;text-transform:uppercase;font-weight:700;color:var(--muted)}.eyebrow{color:var(--blue)}.muted,small{color:var(--muted)}small{font-size:12px}button,select,input{border:1px solid #cfd9e7;border-radius:8px;font:inherit;color:var(--ink);background:white;min-height:38px;padding:7px 12px;max-width:100%}button{cursor:pointer;font-weight:600}button:hover{background:var(--soft)}button:disabled{opacity:.55;cursor:wait}.primary{background:var(--blue);color:white;border-color:var(--blue)}.primary:hover{background:#1538b4}button:focus-visible,select:focus-visible,a:focus-visible{outline:3px solid #8aaeff;outline-offset:2px}
+.card{min-width:0;background:white;border:1px solid var(--line);box-shadow:0 2px 5px #15254204;border-radius:15px;padding:21px}.controls{border-left:4px solid var(--blue)}.controls label{display:grid;gap:5px;font-size:12px;font-weight:600;color:var(--muted)}.controls .actions{align-items:flex-end}.controls select{font-size:14px}.grid{display:grid;grid-template-columns:1.85fr 1fr;gap:18px;min-width:0}.metrics{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}.metric{font-size:30px;font-weight:650;letter-spacing:-1px}.pill{display:inline-flex;align-items:center;gap:7px;font-size:12px;padding:4px 10px;border-radius:18px;font-weight:600;background:#edf2fa;color:#435975}.good{background:#e4f7f1;color:#006752}.warn{color:#934c01;background:#fff1d6}.bad{color:#ad2641;background:#ffedf0}.dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:currentColor}.layer{border-top:1px solid var(--line);padding:12px 0}.layer:last-child{padding-bottom:0}.track{border-radius:5px;background:#eef2f7;height:6px;margin:7px 0}.track i{display:block;height:100%;border-radius:5px}.legend{margin:16px 0 8px;display:flex;gap:18px;font-size:12px;flex-wrap:wrap}.legend span{display:flex;align-items:center;gap:6px}.chart{display:block;width:100%;height:auto}.scroll{max-height:420px;overflow:auto;margin:14px -21px -12px}table{border-collapse:separate;border-spacing:0;width:100%;white-space:nowrap;text-align:left}th,td{padding:11px 18px;border-bottom:1px solid #e9eef5}th{background:#f6f8fc;position:sticky;top:0;z-index:1}td{font-size:13px}tr.active td{background:#edf3ff}td button{color:var(--blue);background:transparent;border:none;padding:2px;min-height:28px}.empty{padding:35px 5px;text-align:center;color:var(--muted)}.note{margin-top:12px;font-size:13px;color:var(--muted)}.hidden,[hidden]{display:none!important}.error{color:#ab163b;overflow-wrap:anywhere}pre{font:12px/1.7 Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere;background:var(--soft);padding:14px;border-radius:10px}dialog{max-width:min(670px,95%);width:100%;border:none;border-radius:16px;color:var(--ink);padding:24px}dialog::backdrop{background:#11284c66}section{scroll-margin-top:20px}
+@media(max-width:950px){.grid{grid-template-columns:1fr}.metrics{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:570px){.bar nav{order:3;width:100%;justify-content:space-between}main{padding-top:18px;gap:12px}.card{padding:14px}.scroll{margin:12px -14px -8px}.metrics{gap:8px}.metric{font-size:24px}.actions{gap:7px}.brand{font-size:16px}.eyebrow{font-size:10px}button,select{padding:6px 9px}.controls label{flex:1 0 115px}}
+@media print{header,.controls,button,select,nav,#history{display:none!important}body{background:white}main{width:100%}.card{break-inside:avoid}.scroll{overflow:visible;max-height:none}th,td{font-size:9px;padding:4px}td button{display:inline!important}.grid{grid-template-columns:1fr}}
+#flow{overflow:hidden}
+.turns{display:flex;gap:7px;overflow:auto;padding:7px 2px 12px;margin:8px 0}
+.turns button{font-size:12px;white-space:nowrap;display:grid;text-align:left;gap:2px}
+.turns button[aria-pressed=true]{border-color:var(--blue);background:#f1f5ff;color:#163ba9}
+.turns small{font-size:11px;font-weight:500}
+.path{display:flex;align-items:center;flex-wrap:wrap;gap:8px;font-weight:600;margin:6px 0}
+.path span:not(.pill){padding:5px 10px;background:var(--soft);border-radius:6px}
+.path i{font-style:normal;color:#8696b0}
+.stage{display:grid;grid-template-columns:155px minmax(90px,1fr) 94px minmax(240px,35%);gap:14px;align-items:center;border-top:1px solid var(--line);font-size:13px;padding:10px 0}
+.stage b{font-weight:600}.stage .duration{text-align:right;font-weight:600}
+.stage .trackline{position:relative;height:24px;background:repeating-linear-gradient(to right,#e4eaf3 0 1px,transparent 1px 25%),#f8faff;border-right:1px solid #e4eaf3}
+.trackline i{position:absolute;top:6px;height:12px;min-width:2px;border-radius:3px;print-color-adjust:exact}
+.axis{display:flex;justify-content:space-between;font-size:11px;letter-spacing:0}
+.stage small{overflow-wrap:anywhere}
+.totals{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:15px}
+.totals div{padding:10px 14px;border-radius:9px;background:#f6f8fc;border-left:3px solid var(--accent)}
+.totals b{display:block;font-weight:600}
+@media(max-width:860px){.stage{grid-template-columns:120px minmax(50px,1fr) 82px;gap:5px;font-size:12px}.stage small{grid-column:1/-1}.stage .eyebrow:last-child{display:none}.totals{grid-template-columns:1fr 1fr}.axis span:nth-child(even){display:none}}
+@media(max-width:500px){.axis span:nth-child(3){display:none}.totals div{padding:8px}.stage{grid-template-columns:96px 1fr 72px}}
+</style>
+</head>
+<body>
+<header><div class="bar">
+<div class="brand"><svg aria-hidden="true" width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="1.8"><path d="M12 2 3 5v6q0 7 9 11 9-4 9-11V5Z"/><path d="m5 12 4 0 2-5 3 9 2-4h3"/></svg>ACME Research</div>
+<nav><a href="#overview">Overview</a><a href="#flow">Data flow</a><a href="#calls">Call evidence</a><a href="#history">Run history</a></nav>
+<span class="pill" id="state" role="status">Connecting…</span></div></header>
+<main>
+<section class="flex" id="overview">
+<div><div class="eyebrow">Enterprise security · Local lab</div><h1>Agent monitoring</h1><p id="subtitle" class="muted">Review the evidence behind each security decision.</p></div>
+<div class="actions"><button id="refresh">Refresh</button><button onclick="window.print()">Print / PDF</button></div>
+</section>
+<section class="card controls">
+<div class="flex"><div><h2>Run a local workload</h2><small>Scripted benign activity · No provider calls</small></div>
+<div class="actions">
+<label>Agent<select id="role"><option value="finance_agent">Finance</option><option value="hr_agent">Human resources</option><option value="devops_agent">DevOps</option><option value="customer_service_agent">Customer service</option></select></label>
+<label>Simulated hour<select id="hour"></select></label>
+<label>Steps<select id="steps"><option>4</option><option selected>8</option><option>12</option></select></label>
+<label>Seed<input id="seed" type="number" min="0" max="4294967295" placeholder="Random" style="width:120px"></label>
+<label>Schedule<select id="schedule"><option value="0">Once</option><option value="15">Every 15 s</option><option value="60">Every minute</option></select></label>
+<button class="primary" id="run">Run workload</button>
+<button hidden id="stop">Stop repeats</button>
+</div></div>
+<p class="note">L1 and L2 score in shadow mode. L3 enforces policy v2. L4 uses an offline fixture, so these runs cannot measure live judge accuracy. Repeat runs stop when you close this page.</p>
+<p id="error" class="error" role="alert"></p>
+</section>
+<section id="blank" class="card empty" hidden>No runs saved yet. Start a workload above to inspect your first session.</section>
+<section class="card" id="linkWork" hidden>
+<div class="flex"><label>Timeline source <select id="sourceChoice"><option value="">Selected simulator run</option><option value="follow">Follow latest enterprise work</option></select></label><small id="workStatus"></small></div>
+<p class="note">Enterprise view follows completed tool calls from the local console. Simulator charts and history remain separate.</p>
+</section>
+<section class="card" id="flow" hidden>
+<div class="flex"><div><div class="eyebrow">Data flow</div><h2>Call timeline</h2></div>
+<div class="actions"><span class="pill" id="flowState"></span><button id="spans">Export timings CSV</button></div></div>
+<div class="turns" id="turns" aria-label="Calls in this session"></div>
+<div id="traceBody"></div>
+<div class="totals" id="traceTotals"></div>
+<p id="traceNote" class="note"></p>
+</section>
+<div id="results" hidden style="display:grid;gap:18px;min-width:0">
+<section class="flex"><div><h2 id="selection"></h2><small id="session"></small></div><div class="actions"><button id="json">Session JSON ↓</button><button id="svg">Chart SVG ↓</button></div></section>
+<div class="metrics" id="metrics"></div>
+<div class="grid">
+<section class="card"><div class="flex"><h2>Behaviour scores</h2><span class="pill">After each call</span></div>
+<div class="legend" id="legend"></div>
+<div id="chart"></div>
+<p class="note">Fusion takes the higher available session rank. The dashed line marks its alert threshold. Gaps indicate missing ranks. These ranks are not probabilities of compromise.</p>
+</section>
+<section class="card"><h2>Layer participation</h2><p class="note" style="margin:5px 0 12px">Calls with recorded output / total calls</p><div id="layers"></div></section>
+</div>
+<section id="calls" class="card"><div class="flex"><h2>Call evidence</h2><small>Select a tool to inspect the decision and layer outputs.</small></div>
+<div class="scroll"><table><thead><tr><th>Turn</th><th>Tool</th><th>L1</th><th>L2</th><th>Fused</th><th>Policy</th><th>Judge · fixture</th><th>Decision</th><th>Result</th></tr></thead><tbody id="rows"></tbody></table></div>
+</section>
+</div>
+<section class="card" id="history"><div class="flex"><div><h2>Run history</h2><small>Compare saved sessions. Select an agent name to review that run.</small></div>
+<div class="actions"><a href="/api/export.csv" download="research.csv">All calls CSV ↓</a><a href="/api/history" download="history.json">All sessions JSON ↓</a></div></div>
+<div class="scroll"><table><thead><tr><th>Agent</th><th>Local time</th><th>Simulated</th><th>Calls</th><th>Peak fused</th><th>Post alerts</th><th>Review</th><th>Block</th><th>Errors</th></tr></thead><tbody id="runs"></tbody></table></div>
+</section>
+<section class="card" style="grid-column:1/-1">
+<div class="eyebrow">Governance</div><h2>Human review inbox</h2>
+<p class="note">A review records a decision in the local simulator. It never executes the held action.</p>
+<div id="inbox"></div></section>
+</main>
+<dialog id="detail"><div class="flex"><h2 id="tool"></h2><button onclick="document.getElementById('detail').close()">Close</button></div><p id="why" class="note"></p><pre id="raw"></pre></dialog>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+const esc=x=>String(x??'—').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const num=Number.isFinite, fmt=x=>num(x)?x.toFixed(3):'—';
+const role=r=>r?.replace(/_agent$/,'').replaceAll('_',' ').replace(/^./,x=>x.toUpperCase())||'—';
+const hour=h=>String(h).padStart(2,'0')+':00';
+const time=r=>new Date(r.created).toLocaleString();
+const colors=['#3158d7','#008278','#8543bd','#99712a'];
+const keys=['l1','l2','fused'];
+const f=c=>c.fusion||{};
+const action=c=>f(c).action;
+function badge(s){
+ const kind=({PASS:'good',ALLOW:'good',SUCCESS:'good',REVIEW:'warn',WARN:'warn',QUEUED:'warn',BLOCK:'bad',BLOCKED:'bad',ERROR:'bad',CONTAIN:'bad'})[s]||'';
+ return '<span class="pill '+kind+'">'+esc(s)+'</span>';
+}
+let runs=[],current=null,repeat=false,busy=false,timer;
+$('hour').innerHTML=Array.from({length:24},(_,i)=>'<option value="'+i+'">'+hour(i)+'</option>').join('');
+$('hour').value='11';
+function summary(cs){
+ const scores=cs.map(c=>c.fused).filter(num);
+ const count=fn=>cs.filter(fn).length;
+ return {peak:scores.length?Math.max(...scores):null,alerts:cs.some(c=>typeof f(c).post_alert==='boolean')?count(c=>f(c).post_alert===true):'—',
+ review:count(c=>action(c)==='REVIEW'),block:count(c=>action(c)==='BLOCK'),errors:count(c=>c.result==='ERROR')};
+}
+function plot(cs){
+ const x=i=>cs.length===1?370:48+i*642/Math.max(1,cs.length-1),y=v=>235-205*v;
+ let grid='',lines='';
+ for(let i=0;i<=4;i++){
+  const a=y(i/4);
+  grid+='<path d="M48 '+a+'H690" stroke="#e2e8f1"/><text x="37" text-anchor="end" y="'+(a+5)+'">'+(i/4).toFixed(2)+'</text>';
+ }
+ cs.forEach((c,i)=>{
+ if(i%Math.ceil(cs.length/12)===0)grid+='<text x="'+x(i)+'" text-anchor="middle" y="259">'+esc(c.turn)+'</text>';
+ });
+ const threshold=cs.map(c=>f(c).post_threshold).filter(num);
+ const fixed=threshold.length===cs.length&&threshold.length>0&&new Set(threshold).size===1&&threshold[0]>=0&&threshold[0]<=1;
+ if(fixed)grid+='<path d="M48 '+y(threshold[0])+'H690" stroke="#99712a" stroke-width="2" stroke-dasharray="6 5"/>';
+ keys.forEach((k,j)=>{
+ let d='',prev=false,points='';
+ cs.forEach((c,i)=>{
+ const v=k==='fused'?c[k]:f(c).layers?.[k]?.post_rank;if(!num(v)){prev=false;return}
+ d+=(prev?'L':'M')+x(i)+' '+y(v);prev=true;
+ points+='<circle cx="'+x(i)+'" cy="'+y(v)+'" r="'+(5-j)+'" stroke="white" fill="'+colors[j]+'"><title>Turn '+esc(c.turn)+' · '+k+' '+fmt(v)+'</title></circle>';
+ });
+ if(d)lines+='<path d="'+d+'" stroke="'+colors[j]+'" fill="none" stroke-width="2.6" stroke-linejoin="round"/>'+points;
+ });
+ const labels=['L1 · Isolation Forest','L2 · LSTM','Fused'];
+ if(fixed)labels.push('Threshold '+fmt(threshold[0]));
+ $('legend').innerHTML=labels.map((s,j)=>'<span><i class="dot" style="color:'+colors[j]+'"></i>'+s+'</span>').join('');
+ $('chart').innerHTML='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 293" class="chart" role="img" aria-label="Post-call scores by turn" fill="#566782" font-family="Segoe UI, sans-serif" font-size="14">'+grid+lines+'<text y="286" text-anchor="middle" x="370">Call turn</text></svg>';
+}
+let flowSession='',traceCalls=[],traceIndex=0;
+const duration=n=>!num(n)?'—':n>0&&n<.001?'<0.001 ms':n.toFixed(n<1?3:2)+' ms';
+const stageLayer=name=>/^L([1-4])\b/i.exec(name)?.[1];
+function traceView(id,entries,index,live=false){
+ flowSession=id;
+ traceCalls=entries;
+ traceIndex=index;
+ $('flow').hidden=false;
+ $('flowState').textContent=(live?'Live':'Saved')+' · '+String(id).slice(0,8)+' · '+entries.length+' calls';
+ $('turns').innerHTML=entries.map((t,i)=>'<button data-turn="'+i+'" aria-pressed="'+(i===index)+'">'+esc(t.turn)+' · '+esc(t.tool)+'<small>'+esc(role(t.role))+' · '+esc(t.action||'…')+'</small></button>').join('');
+ const selected=$('turns').children[index];
+ if(selected){
+   const strip=$('turns');
+   strip.scrollLeft+=selected.getBoundingClientRect().left-strip.getBoundingClientRect().left-(strip.clientWidth-selected.offsetWidth)/2;
+ }
+ const measured=entries.filter(t=>Array.isArray(t.stages));
+ $('spans').disabled=!measured.length;
+ $('traceTotals').innerHTML='';$('traceNote').textContent='';
+ const t=entries[index];
+ if(!t?.stages){
+   $('traceBody').innerHTML='<p class="note">This call has no stage timings. Run a new workload to capture them.</p>';return;
+ }
+ const spans=t.stages, end=Math.max(0,t.elapsed_ms||0,...spans.map(s=>(s.start_ms||0)+(s.ms||0)));
+ const when=t.started?new Date(t.started).toLocaleString(undefined,{dateStyle:'medium',timeStyle:'medium'}):'';
+ const route=[t.from_role&&role(t.from_role),role(t.role),'Security gate'].filter(Boolean);
+ const path=route.map(v=>'<span>'+esc(v)+'</span>').join('<i>→</i>');
+ const executed=spans.some(s=>s.name==='Tool · execution');
+ const previous=entries.slice(0,index).filter(v=>v.stages?.some(s=>s.name==='Tool · execution'));
+ const stats=[when,t.started,t.running?'Now running '+t.running:null,t.source&&t.source!=='none'?'Decision by '+t.source:null,
+   t.action?(executed?'Tool invoked':'Tool not invoked'):null,
+   previous.length+' prior tool executions', previous.reduce((n,v)=>n+(v.bytes||0),0).toLocaleString()+' B returned earlier in session',
+   t.result,t.contained_by?'Session stopped by '+t.contained_by:null,(t.rules||[]).join(', '),
+   num(t.rows)?t.rows+' result rows':null,num(t.bytes)?t.bytes+' result bytes':null].filter(Boolean);
+ const body=spans.map(s=>{
+   const tint=colors[stageLayer(s.name)-1]||'#56728d';
+   const pos=100*(s.start_ms||0)/(end||1),width=100*(s.ms||0)/(end||1);
+   const detail=typeof s.detail==='object'?JSON.stringify(s.detail):s.detail;
+   return '<div class="stage"><b>'+esc(s.name)+'</b><div class="trackline"><i style="background:'+tint+';left:'+pos+'%;width:'+width+'%"></i></div><span class="duration">'+esc(duration(s.ms))+'</span><small>'+esc(detail||'')+'<br>Start +'+esc(duration(s.start_ms))+'</small></div>';
+ }).join('');
+ $('traceBody').innerHTML='<div class="flex"><div class="path">'+path+'<i>→</i>'+badge(t.action||'In progress')+'<i>·</i>'+esc(t.tool)+'</div><strong>'+esc(duration(t.elapsed_ms))+'</strong></div>'+
+ '<p class="muted" style="font-size:12px;margin:0 0 15px">'+esc(stats.join(' · '))+'</p>'+
+ '<div class="stage"><div class="eyebrow">Stage</div><div class="axis">'+[0,.25,.5,.75,1].map(x=>'<span>'+esc((end*x).toFixed(end<1?3:1))+'</span>').join('')+'</div><div class="eyebrow" style="text-align:right">Time (ms)</div><div class="eyebrow">Evidence</div></div>'+body;
+ $('traceTotals').innerHTML=colors.map((color,i)=>{
+  const callSpans=measured.map(v=>v.stages.filter(s=>stageLayer(s.name)===String(i+1)&&num(s.ms))).filter(group=>group.length);
+  const all=callSpans.flat();
+  return '<div style="--accent:'+color+'"><b>L'+(i+1)+' · '+(all.length?esc(duration(all.reduce((sum,s)=>sum+s.ms,0))):'No timing')+'</b><small>'+callSpans.length+' calls · '+all.length+' timed stages</small></div>';
+ }).join('');
+ $('traceNote').textContent='Session totals include warmup, routing and state updates. The path shows delegation, not proof that a specific file was forwarded. Bytes measure tool output. The judge request size excludes the system prompt. Gaps include tracing overhead.';
+}
+window.showTrace=t=>{
+ const list=flowSession===t.id?[...traceCalls]:[];
+ let i=list.findIndex(x=>x.turn===t.turn);
+ if(i<0)i=list.length;
+ list[i]=t;
+ traceView(t.id,list,i,true);
+};
+$('turns').onclick=e=>{
+ const b=e.target.closest('button[data-turn]');
+ if(!b)return;
+ traceView(flowSession,traceCalls,Number(b.dataset.turn),$('flowState').textContent.startsWith('Live'));
+ $('turns').children[traceIndex]?.focus({preventScroll:true});
+};
+$('spans').onclick=()=>{
+ const cols=['session','started_utc','turn','from_role','role','tool','action','source','rows','bytes','elapsed_ms','stage','start_ms','ms','detail'];
+ const quote=v=>'"'+String(typeof v==='object'&&v!==null?JSON.stringify(v):v??'').replace(/^\s*[=+@-]/,"'$&").replaceAll('"','""')+'"';
+ const lines=traceCalls.flatMap(t=>(t.stages||[]).map(s=>[flowSession,t.started,t.turn,t.from_role,t.role,t.tool,t.action,t.source,t.rows,t.bytes,t.elapsed_ms,s.name,s.start_ms,s.ms,s.detail].map(quote).join(',')));
+ save(flowSession+'-timings.csv',[cols.join(','),...lines].join('\r\n'),'text/csv;charset=utf-8');
+};
+function render(){
+ const held=runs.flatMap(r=>r.calls.filter(c=>c.review_id).map(c=>({r,c})));
+ $('inbox').innerHTML=held.map(({r,c},i)=>{
+   const review=c.review||{status:'pending'};
+   const buttons=review.status==='pending'&&!window.SAVED_RUNS?
+    '<button data-i="'+i+'" data-choice="reviewed">Mark reviewed</button> <button data-i="'+i+'" data-choice="rejected">Reject</button>':'';
+   return '<p class="flex"><b>'+esc(role(c.role))+' · '+esc(c.tool)+'</b> '+esc(hour(r.hour))+' · '+esc(time(r))+' '+badge(review.status)+' '+esc(review.note||'')+buttons+'</p>';
+ }).join('')||'<p class="note">No actions held for review.</p>';
+ $('inbox').onclick=async e=>{
+   const {choice,i}=e.target.dataset;
+   if(!choice)return;
+   const note=prompt('Add a reason for this decision');
+   if(!note?.trim())return;
+   try{
+     await request('review',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:held[i].c.review_id,decision:choice,note})});
+     await sync();
+   }catch(err){$('error').textContent=err.message}
+ };
+ $('blank').hidden=!!current;$('results').hidden=!current;
+ $('runs').innerHTML=runs.map((r,i)=>{
+ const s=summary(r.calls);
+ return '<tr class="'+(current===r?'active':'')+'"><td><button data-run="'+i+'">'+esc(role(r.role))+'</button></td><td>'+esc(time(r))+'</td><td>'+esc(hour(r.hour))+'</td><td>'+r.calls.length+'</td><td>'+fmt(s.peak)+'</td><td>'+s.alerts+'</td><td>'+s.review+'</td><td>'+s.block+'</td><td>'+s.errors+'</td></tr>';
+ }).join('');
+ if(!current){$('flow').hidden=true;return}
+ const cs=current.calls,s=summary(cs);
+ const traces=cs.map(c=>({turn:c.turn,role:c.role,tool:c.tool,action:action(c),...c.trace}));
+ const stopIndex=traces.findIndex(t=>['REVIEW','BLOCK'].includes(t.action));
+ traceView(current.id,traces,current.id===flowSession&&traceIndex<traces.length?traceIndex:stopIndex>=0?stopIndex:Math.max(0,Math.min(3,traces.length-1)));
+ $('selection').textContent=role(current.role)+' · '+hour(current.hour)+' simulated';
+ $('session').textContent=time(current)+' · Seed '+current.seed+' · '+current.elapsed_ms+' ms total · '+current.id;
+ $('metrics').innerHTML=[['Tool calls',cs.length,s.errors+' execution errors'],['Peak fused score',fmt(s.peak),'Highest post-call score'],['Fusion alerts',s.alerts,'Post-call · shadow mode'],['Review / Block',s.review+' / '+s.block,'Recorded gate decisions']].map(([a,b,c])=>'<div class="card"><div class="eyebrow">'+a+'</div><div class="metric">'+b+'</div><small>'+c+'</small></div>').join('');
+ plot(cs);
+ $('layers').innerHTML=['Isolation Forest','LSTM autoencoder','Policy engine','Semantic fixture'].map((name,i)=>{
+ const key='l'+(i+1);
+ const statuses=cs.map(c=>{
+ const layer=f(c).layers?.[key]||{};
+ if(i<2)return num(c[key])||num(layer.pre)||num(layer.post)?'Scored':layer.post_status||layer.pre_status||'Missing';
+ return (i===2?c.policy:c.verdict||layer.verdict)?'Recorded':layer.status||'Missing';
+ });
+ const n=statuses.filter(x=>['Scored','Recorded'].includes(x)).length;
+ const desc=[...new Set(statuses)].map(v=>statuses.filter(x=>x===v).length+' '+v).join(' · ');
+ return '<div class="layer"><div class="flex"><h3>L'+(i+1)+' &nbsp; '+name+'</h3><strong>'+n+'/'+cs.length+'</strong></div><div class="track"><i style="width:'+100*n/(cs.length||1)+'%;background:'+colors[i]+'"></i></div><small>'+esc(desc)+'</small></div>';
+ }).join('');
+ $('rows').innerHTML=cs.map((c,i)=>'<tr><td>'+esc(c.turn)+'</td><td><button data-call="'+i+'">'+esc(c.tool)+'</button></td>'+keys.map(k=>'<td>'+fmt(c[k])+'</td>').join('')+'<td>'+badge(c.policy)+'</td><td>'+esc(c.verdict)+'</td><td>'+badge(action(c))+'</td><td>'+badge(c.result)+'</td></tr>').join('');
+}
+$('rows').onclick=e=>{
+ const i=e.target.dataset.call;if(i==null)return;
+ const c=current.calls[i],d=f(c);
+ traceView(current.id,current.calls.map(v=>({turn:v.turn,role:v.role,tool:v.tool,action:action(v),...v.trace})),Number(i));
+ $('flow').scrollIntoView();
+ $('tool').textContent='Turn '+c.turn+' · '+c.tool;
+ $('why').textContent=[d.action,d.source,d.contained_by,d.layers?.l4?.reason].filter(Boolean).join(' · ');
+ $('raw').textContent=JSON.stringify(c,null,2);
+ $('detail').showModal();
+};
+$('runs').onclick=e=>{
+ const i=e.target.dataset.run;if(i==null)return;
+ selectSimulator();current=runs[i];render();$('flow').scrollIntoView();
+};
+function save(name,data,type){
+ const a=document.createElement('a');
+ a.href=URL.createObjectURL(new Blob([data],{type}));a.download=name;
+ a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);
+}
+$('json').onclick=()=>save(current.id+'.json',JSON.stringify(current,null,2),'application/json');
+$('svg').onclick=()=>{
+ const svg=$('chart').firstChild.cloneNode(true);
+ svg.setAttribute('viewBox','0 -55 720 348');
+ const caption=document.createElementNS(svg.namespaceURI,'text');
+ caption.setAttribute('x','20');caption.setAttribute('y','-31');
+ caption.textContent='Post-call scores · '+role(current.role)+' · '+current.id;
+ svg.append(caption);
+ Array.from($('legend').children).forEach((item,i)=>{
+ const t=caption.cloneNode();t.setAttribute('x',[20,226,394,485][i]);t.setAttribute('y',-5);t.setAttribute('fill',colors[i]);t.textContent=item.textContent;svg.append(t);
+ });
+ save(current.id+'.svg',new XMLSerializer().serializeToString(svg),'image/svg+xml');
+};
+async function request(path,options){
+ const res=await fetch('/api/'+path,{cache:'no-store',...options});
+ const data=await res.json();
+ if(!res.ok||data.error)throw Error(data.error||data.detail||'Request failed');
+ return data;
+}
+function showRunStatus(text,kind='good'){
+ $('state').textContent=text;$('state').className='pill '+kind;
+}
+function stop(){
+ clearTimeout(timer);repeat=false;$('stop').hidden=true;$('run').disabled=busy;
+ document.querySelectorAll('.controls select,.controls input').forEach(el=>el.disabled=busy);
+ $('refresh').disabled=busy;
+ if(!busy)showRunStatus('Local · Ready');
+}
+let work=[],lastWork='';
+async function followWork(){
+ if(busy||!$('sourceChoice').value)return;
+ try{
+  const items=await request('work');
+  const choice=$('sourceChoice').value;
+  if(!choice||busy)return;
+  work=items;
+  const menu=$('sourceChoice');
+  while(menu.options.length>2)menu.remove(2);
+  for(const row of items)menu.add(new Option(row[0].id,row[0].id));
+  menu.value=choice;
+  const list=choice==='follow'?items[0]:items.find(v=>v[0].id===choice);
+  if(!list){$('flow').hidden=true;$('workStatus').textContent='Waiting for a newly instrumented work session';return}
+  const key=list[0].id+'/'+list.length;
+  $('workStatus').textContent=list[0].id+' · updates every 2 seconds';
+  if(lastWork!==key){traceView(list[0].id,list,list.length-1);lastWork=key}
+ }catch(e){$('workStatus').textContent=e.message}
+}
+function selectSimulator(){
+ $('sourceChoice').value='';$('workStatus').textContent='';lastWork='';
+ $('results').hidden=!current;
+}
+$('sourceChoice').onchange=()=>{
+ stop();
+ lastWork='';
+ if($('sourceChoice').value){$('results').hidden=true;$('flow').hidden=true;followWork()}
+ else{selectSimulator();if(current)render();else $('flow').hidden=true}
+};
+if(location.protocol!=='file:'&&!window.SAVED_RUNS){
+ $('linkWork').hidden=false;
+ setInterval(followWork,2000);
+}
+async function streamRun(data){
+ const res=await fetch('/api/run',{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/x-ndjson'},body:JSON.stringify(data)});
+ if(!res.ok)throw Error((await res.json()).error||'Run failed');
+ const reader=res.body.getReader(),decoder=new TextDecoder();
+ let pending='';
+ while(true){
+   const {value,done}=await reader.read();
+   if(done)break;
+   pending+=decoder.decode(value,{stream:true});
+   const lines=pending.split('\n');pending=lines.pop();
+   for(const line of lines){
+     const msg=JSON.parse(line);
+     if(msg.error)throw Error(msg.error);
+     if(msg.trace)window.showTrace(msg.trace);
+     if(msg.run)return msg.run;
+   }
+ }
+ throw Error('Trace ended before the run was saved.');
+}
+async function sync(start=false){
+ if(busy)return;
+ selectSimulator();
+ busy=true;$('sourceChoice').disabled=$('run').disabled=$('refresh').disabled=true;
+ $('error').textContent='';showRunStatus(start?'Scoring workload…':'Loading history…','');
+ try{
+ if(start){
+ const data={role:$('role').value,hour:+$('hour').value,steps:+$('steps').value};
+ if(!$('seed').validity.valid)throw Error('Use a whole seed between 0 and 4294967295.');
+ if($('seed').value!=='')data.seed=Number($('seed').value);
+ const result=await streamRun(data);
+ runs=[result,...runs.filter(r=>r.id!==result.id)];current=result;
+ }else{
+ runs=await request('history');current=runs.find(r=>r.id===current?.id)||runs.find(r=>r.calls.some(c=>num(c.l2)))||runs[0];
+ }
+ render();showRunStatus(repeat?'Repeating · '+$('schedule').value+' s':'Local · Ready');
+ }catch(err){
+ stop();showRunStatus('Check connection','bad');$('error').textContent=err.message;
+ }finally{
+ busy=false;$('sourceChoice').disabled=false;$('refresh').disabled=repeat;
+ if(!repeat){$('run').disabled=false;document.querySelectorAll('.controls select,.controls input').forEach(el=>el.disabled=false)}
+ else if(start)timer=setTimeout(()=>sync(true),1000*Number($('schedule').value));
+ }
+}
+$('refresh').onclick=()=>sync();
+$('stop').onclick=stop;
+$('run').onclick=()=>{
+ repeat=Number($('schedule').value)>0;$('stop').hidden=!repeat;
+ document.querySelectorAll('.controls select,.controls input').forEach(el=>el.disabled=true);
+ sync(true);
+};
+if(location.protocol==='file:'||Array.isArray(window.SAVED_RUNS)){
+ runs=window.SAVED_RUNS||[];current=runs.find(r=>r.calls.some(c=>num(c.l2)))||runs[0];
+ $('refresh').hidden=true;document.querySelector('.controls .actions').hidden=true;
+ document.querySelector('.controls h2').textContent='Saved workload snapshot';
+ document.querySelector('.controls .note').textContent='L1 and L2 scored in shadow mode. L3 enforced policy v2. L4 used an offline fixture. Open the local server for new runs.';
+ showRunStatus('Offline snapshot','');
+ const [csv,json]=document.querySelectorAll('#history a');
+ json.onclick=e=>{e.preventDefault();save('history.json',JSON.stringify(runs,null,2),'application/json')};
+ csv.onclick=e=>{
+ e.preventDefault();
+ const columns=['id','created','seed','steps','elapsed_ms','role','hour','turn','tool','result','policy','verdict','l1','l2','fused','action','source','pre_alert','post_alert','fusion_json'];
+ const quote=v=>'"'+String(v??'').replace(/^[=+@-]/,"'$&").replaceAll('"','""')+'"';
+ const records=runs.flatMap(r=>r.calls.map(c=>{
+ const row={...r,...c,...f(c),fusion_json:JSON.stringify(f(c))};
+ return columns.map(k=>quote(row[k])).join(',');
+ }));
+ save('research.csv',[columns.join(','),...records].join('\r\n'),'text/csv;charset=utf-8');
+ };
+ render();
+}else sync();
+</script>
+</body>
+</html>
