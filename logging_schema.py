@@ -78,6 +78,7 @@ class ToolCallRecord:
     l2_post: float | None = None           # calibrated [0,1] computed after execution
     fused_post: float | None = None        # joint L1+L2 session-calibrated score after execution
     contained_by: str | None = None        # e.g. "RB-009", "post_call_fusion"
+    fusion: dict | None = None             # online gate evidence, without tool arguments
 
     # -- helpers --
 
@@ -88,7 +89,7 @@ class ToolCallRecord:
             del data["layer4"]
         if self.record_kind == "tool_call":
             del data["record_kind"]
-        for key in ("l1_pre", "l2_pre", "l1_post", "l2_post", "fused_post", "contained_by"):
+        for key in ("l1_pre", "l2_pre", "l1_post", "l2_post", "fused_post", "contained_by", "fusion"):
             if getattr(self, key) is None:
                 del data[key]
         return json.dumps(data, default=str, ensure_ascii=False)

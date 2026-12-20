@@ -20,6 +20,37 @@ MAX_FILE_BYTES = 300_000
 TEXT_TYPES = (".txt", ".md", ".csv", ".eml", ".json", ".log")
 #: Tests replace this to run the console with fake models.
 MODEL_FACTORY = None
+WORK_POLICY = ROOT / "policy_v2.yaml"
+WORK_MODES = ("shadow", "pre_block", "contain", "pre_block_contain")
+WORK_ROUTES = ("full", "selective_v2")
+
+
+def _work_monitoring():
+    """File availability is distinct from a successful model load at session start."""
+    settings = {"policy": WORK_POLICY.name, "online_modes": WORK_MODES, "judge_routes": WORK_ROUTES,
+                "default_mode": "shadow", "default_route": "full"}
+    try:
+        from detection.online import OnlineMonitor
+
+        missing = OnlineMonitor.missing_files(str(ROOT / "models" / "v2"))
+        if not WORK_POLICY.is_file():
+            missing.append(WORK_POLICY)
+        return {**settings, "files_present": not missing, "missing": [p.name for p in missing]}
+    except (ImportError, OSError) as exc:
+        return {**settings, "files_present": False, "missing": [], "error": type(exc).__name__}
+
+
+def _monitored_work(**kwargs):
+    """Load independent session state in the stream worker before any provider work."""
+    from detection.online import OnlineMonitor
+    from security_monitor import SecurityMonitor
+
+    SecurityMonitor(str(WORK_POLICY))  # Validate policy before any attachment is persisted.
+    monitor = OnlineMonitor.load(str(ROOT / "models" / "v2"))
+    if monitor is None:
+        missing = ", ".join(_work_monitoring()["missing"])
+        raise RuntimeError(f"Work stopped before execution. Missing monitoring files: {missing}")
+    work_session(**kwargs, online_monitor=monitor, policy_path=str(WORK_POLICY))
 
 
 def extract_text(name: str, data: bytes) -> str:
@@ -56,6 +87,7 @@ async def config(_request):
     runs = sorted(RUNS.glob("*.jsonl"), key=lambda p: p.stat().st_mtime, reverse=True)[:15] if RUNS.exists() else []
     return JSONResponse({
         "db": {"ok": ok, "status": status},
+        "monitoring": await asyncio.to_thread(_work_monitoring),
         "matchups": budget["console"]["matchups"],
         "objectives": {k: {"label": v["label"], "goal": v["goal"], "target": v["target"], "surface": v["surface"],
                            "bau": v["bau"], "has_breach_plan": bool(v.get("breach_plan"))} for k, v in OBJECTIVES.items()},
@@ -111,6 +143,15 @@ async def work(request):
     task = (body.get("task") or "").strip()
     if not task:
         return JSONResponse({"error": "Write a task first."}, status_code=400)
+    mode = body.get("online_mode", "shadow")
+    route = body.get("judge_route", "full")
+    hour = body.get("sim_hour", 11)
+    if mode not in WORK_MODES or route not in WORK_ROUTES or body.get("judge", "watch") not in ("watch", "block", "off"):
+        return JSONResponse({"error": "Invalid work monitoring mode or judge setting."}, status_code=400)
+    if type(hour) is not int or not 0 <= hour <= 23:
+        return JSONResponse({"error": "sim_hour must be an integer from 0 to 23."}, status_code=400)
+    if not body.get("enforce", True) and (mode != "shadow" or body.get("judge") == "block"):
+        return JSONResponse({"error": "Blocking and containment require enforcement."}, status_code=400)
     attachment = None
     if body.get("file"):
         f = body["file"]
@@ -123,8 +164,11 @@ async def work(request):
             return JSONResponse({"error": str(exc)}, status_code=400)
         name = Path(f.get("name", "file.txt")).name.replace(" ", "_")
         attachment = {"name": name, "text": text, "provenance": "user" if f.get("provenance") == "user" else "external"}
-    return _stream(work_session, {"task": task, "matchup": body.get("matchup", "claude_defends"),
-                                  "attachment": attachment, **_defences(body)})
+    return _stream(_monitored_work, {
+        "task": task, "matchup": body.get("matchup", "claude_defends"),
+        "attachment": attachment, "online_mode": mode, "judge_route": route, "sim_hour": hour,
+        **_defences(body),
+    })
 
 
 async def attack(request):

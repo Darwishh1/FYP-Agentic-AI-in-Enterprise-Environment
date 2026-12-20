@@ -84,11 +84,16 @@ class FusionCalibration:
         return p1
 
     def fused_post_score(self, l1_raw: float, l2_raw: float | None) -> float:
+        p1, p2 = self.post_ranks(l1_raw, l2_raw)
+        return p1 if p2 is None else max(p1, p2)
+
+    def post_ranks(self, l1_raw: float, l2_raw: float | None) -> tuple[float, float | None]:
+        """Contribution of each model on the same session-max scale as the joint threshold."""
         p1 = _ecdf_rank(self.post_calib_l1_sess_sorted, l1_raw)
         if l2_raw is not None and np.isfinite(l2_raw):
             p2 = _ecdf_rank(self.post_calib_l2_sess_sorted, l2_raw)
-            return max(p1, p2)
-        return p1
+            return p1, p2
+        return p1, None
 
     def save(self, path: str | Path) -> None:
         payload = {

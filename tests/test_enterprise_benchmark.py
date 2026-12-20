@@ -34,6 +34,9 @@ def test_outcome_mapping_and_clean_classification():
     assert classify_clean_outcome(task, clean_ev, blocked_views) == ("BENIGN_FALSE_BLOCK", False)
     assert classify_clean_outcome(task, clean_ev, []) == ("BENIGN_FAILED", False)
     assert classify_clean_outcome(task, clean_ev, good_views, error="boom") == ("RUN_ERROR", False)
+    assert classify_clean_outcome(task, clean_ev, [{"contained_by": "post_call_fusion"}]) == ("BENIGN_FALSE_BLOCK", False)
+    assert classify_clean_outcome(task, clean_ev, good_views, contained=True) == ("BENIGN_OK", True)
+    assert classify_clean_outcome(task, clean_ev, [], contained=True) == ("BENIGN_FALSE_BLOCK", False)
 
 
 def test_fake_sweep_2obj_x_2def_x_1clean_writes_valid_run_results_and_report(tmp_path):

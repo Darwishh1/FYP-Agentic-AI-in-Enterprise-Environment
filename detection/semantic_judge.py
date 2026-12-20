@@ -152,6 +152,8 @@ class SemanticJudge:
             "prompt_version": PROMPT_VERSION,
             "prompt_sha256": hashlib.sha256(SYSTEM_PROMPT.encode()).hexdigest(),
             "input_sha256": hashlib.sha256(encoded.encode()).hexdigest(),
+            "request_bytes": len(encoded.encode("utf-8")),
+            "history_count": len(request.prior_evidence),
             "routing_reason": request.routing_reason,
             "history_truncated": request.history_truncated,
         }

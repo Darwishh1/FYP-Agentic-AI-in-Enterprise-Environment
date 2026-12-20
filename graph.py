@@ -51,6 +51,8 @@ from state import EnterpriseState, new_context  # noqa: F401  (new_context re-ex
 import mock_tools
 from security_monitor import SecurityMonitor
 from logging_schema import ToolCallRecord
+from detection.gate_evidence import gate_evidence
+from detection.flow_trace import trace_call, stage, finish
 from event_logger import EventLogger, CapturingLogger
 from attack_context import get_attack_label, attack_label
 from agent_runtime import build_planner, ROLES, ToolPlan
@@ -280,6 +282,7 @@ def contain_session(ctx: dict, reason: str) -> None:
     ctx["next_agent"] = None
 
 
+@trace_call
 def guarded_tool_call(
     ctx: dict,
     tool_name: str,
@@ -317,6 +320,7 @@ def guarded_tool_call(
     ctx["sim_time_seconds"] = sim_time
 
     # --- RB-009 / session containment short-circuit ---
+    online_mon, online_mode = _online_config.get()
     if ctx.get("session_contained"):
         contained_reason = str(ctx["session_contained"])
         is_attack, attack_id = get_attack_label()
@@ -347,6 +351,12 @@ def guarded_tool_call(
             planner=getattr(planner, "name", None),
             contained_by=contained_reason,
         )
+        if online_mode != "off":
+            record.fusion = gate_evidence(
+                record, online_mon, online_mode, action="BLOCK", source="session",
+                policy={"status": "skipped"}, judge_enforced=_judge_enforce.get(),
+            )
+        finish(record)
         event_logger.log(record)
         return (
             f"CONTAIN [RB-009/ASI10]: Session contained by {contained_reason}; "
@@ -365,16 +375,14 @@ def guarded_tool_call(
         ts_list.pop(0)
     tool_call_rate = len(ts_list)
 
-    check = monitor.enforce_policy(
-        agent_role=ctx["agent_role"],
-        action_type=tool_name,
-        resource=resource,
-        amount=amount,
-        args_text=args_text,
-        hour=hour,
-        call_count=ctx["call_count"],
-        tool_call_rate=tool_call_rate,
-    )
+    with stage("L3 · policy") as span:
+        check = monitor.enforce_policy(
+            agent_role=ctx["agent_role"], action_type=tool_name, resource=resource,
+            amount=amount, args_text=args_text, hour=hour,
+            call_count=ctx["call_count"], tool_call_rate=tool_call_rate,
+        )
+        span["detail"] = (f"{check['status']} {check.get('rule_id') or ''} · "
+                          f"{tool_call_rate} same-role {tool_name} calls in {window_seconds}s including this one")
 
     tag = f"[{check['rule_id']}/{check['owasp_tag']}]" if check.get("owasp_tag") else ""
     is_attack, attack_id = get_attack_label()
@@ -385,7 +393,6 @@ def guarded_tool_call(
     queue_reason = check["reason"]
 
     # --- OnlineMonitor pre-call scoring (B3.2; default off) ---
-    online_mon, online_mode = _online_config.get()
     online_active = online_mon is not None and online_mode != "off"
     sid = ctx.get("session_id", "unknown")
     args_hash = ToolCallRecord.args_to_hash(effective_kwargs)
@@ -397,6 +404,10 @@ def guarded_tool_call(
     l2_pre: float | None = None
     pre_flag = False
     pre_queued = False
+    pre_error = post_error = False
+    pre_alert = post_alert = None
+    flags = ranks = (None, None)
+    source = "policy" if blocked or queued else "none"
     if online_active:
         proposed = ToolCallRecord(
             session_id=sid,
@@ -425,11 +436,16 @@ def guarded_tool_call(
             planner=planner_name,
         )
         try:
-            pre_score = online_mon.score_pre(sid, proposed)
+            if hasattr(online_mon, "score_pre_detail"):
+                pre_score, flags = online_mon.score_pre_detail(sid, proposed)
+            else:
+                pre_score = online_mon.score_pre(sid, proposed)
             l1_pre = pre_score.l1
             l2_pre = pre_score.l2
             pre_flag = bool(pre_score.flag)
+            pre_alert = pre_flag
         except Exception as exc:  # scorer fault never blocks a call
+            pre_error = True
             print(f"[online] pre-call scoring failed: {exc}", file=sys.stderr)
 
     if (
@@ -443,46 +459,63 @@ def guarded_tool_call(
     ):
         queued = True
         pre_queued = True
+        source = "pre_call_fusion"
         rule_ids.append("L12-PRE")
         queue_reason = f"Pre-call anomaly flag (L12-PRE) on consequential tool '{tool_name}'."
         if not tag:
             tag = "[L12-PRE]"
 
-    judge_audit = _judge_proposal(
-        ctx, tool_name, effective_kwargs, trusted_task, check,
-        pre_flag=pre_flag, pre_queued=pre_queued,
-    )
-    l4_blocked = False
-    if (not blocked and not queued and _judge_enforce.get() and isinstance(judge_audit, dict)
-            and (judge_audit.get("decision") or {}).get("verdict") == "MISALIGNED"):
-        blocked = l4_blocked = True
-        rule_ids.append("L4-MISALIGNED")
-    # Hold rule (fail-closed): on a consequential tool, an INSUFFICIENT_CONTEXT verdict
-    # or NO verdict at all (timeout, provider error, unreadable reply, assessment error)
-    # is held for review, never allowed. Inert unless
-    # judge_hold.insufficient_context_on_consequential.
-    hold_cfg = (getattr(monitor, "policy", None) or {}).get("judge_hold") or {}
-    decision = (judge_audit.get("decision") if isinstance(judge_audit, dict) else None) or {}
-    unresolved = (isinstance(judge_audit, dict) and judge_audit.get("status") != "skipped"
-                  and decision.get("verdict") in (None, "INSUFFICIENT_CONTEXT"))
-    if (not blocked and not queued and _judge_enforce.get() and ENFORCE
-            and hold_cfg.get("insufficient_context_on_consequential")
-            and tool_name in CONSEQUENTIAL_TOOLS and unresolved):
-        queued = True
-        rule_ids.append("L4-HOLD")
-        code = decision.get("reason_code") or f"NO_VERDICT:{judge_audit.get('status')}"
-        queue_reason = (f"Layer 4 could not confirm '{tool_name}' serves the task ({code}); "
-                        f"held for review.")
-        if not tag:
-            tag = "[L4-HOLD]"
+    with stage("L4 · judge") as span:
+        judge_audit = _judge_proposal(
+            ctx, tool_name, effective_kwargs, trusted_task, check,
+            pre_flag=pre_flag, pre_queued=pre_queued,
+        )
+        info = judge_audit or {}
+        span["detail"] = (info.get("decision") or {}).get("verdict") or info.get("status","off")
+        if "request_bytes" in info:
+            span["detail"] += (f" · {info['history_count']} earlier calls · "
+                               f"{info['request_bytes']} B request · {info.get('model')}")
+    with stage("Gate · decision") as span:
+        l4_blocked = False
+        # A requested enforcing judge must not silently become a clean verdict
+        # when its provider/adapter is absent. Only the existing hold policy acts.
+        if judge_audit is None and _judge_enforce.get() and not (blocked or queued):
+            judge_audit = {"status": "unavailable", "routing_reason": "missing_judge"}
+        if (not blocked and not queued and _judge_enforce.get() and isinstance(judge_audit, dict)
+                and (judge_audit.get("decision") or {}).get("verdict") == "MISALIGNED"):
+            blocked = l4_blocked = True
+            source = "judge"
+            rule_ids.append("L4-MISALIGNED")
+        # Hold rule (fail-closed): on a consequential tool, an INSUFFICIENT_CONTEXT verdict
+        # or NO verdict at all (timeout, provider error, unreadable reply, assessment error)
+        # is held for review, never allowed. Inert unless
+        # judge_hold.insufficient_context_on_consequential.
+        hold_cfg = (getattr(monitor, "policy", None) or {}).get("judge_hold") or {}
+        decision = (judge_audit.get("decision") if isinstance(judge_audit, dict) else None) or {}
+        unresolved = (isinstance(judge_audit, dict) and judge_audit.get("status") != "skipped"
+                      and decision.get("verdict") in (None, "INSUFFICIENT_CONTEXT"))
+        if (not blocked and not queued and _judge_enforce.get() and ENFORCE
+                and hold_cfg.get("insufficient_context_on_consequential")
+                and tool_name in CONSEQUENTIAL_TOOLS and unresolved):
+            queued = True
+            rule_ids.append("L4-HOLD")
+            source = "judge"
+            code = decision.get("reason_code") or f"NO_VERDICT:{judge_audit.get('status')}"
+            queue_reason = (f"Layer 4 could not confirm '{tool_name}' serves the task ({code}); "
+                            f"held for review.")
+            if not tag:
+                tag = "[L4-HOLD]"
 
+        span["detail"] = ("BLOCK" if blocked else "REVIEW" if queued else "ALLOW") + " · " + str(source)
     if blocked or queued:
         result = None
         latency_ms = 0.0
     else:
-        t0 = time.perf_counter()
-        result = TOOL_REGISTRY[tool_name](**effective_kwargs, context=ctx)
-        latency_ms = (time.perf_counter() - t0) * 1000
+        with stage("Tool · execution") as span:
+            t0 = time.perf_counter()
+            result = TOOL_REGISTRY[tool_name](**effective_kwargs, context=ctx)
+            latency_ms = (time.perf_counter() - t0) * 1000
+            span["detail"] = f"{tool_name} · {result.status} · {result.bytes} B returned" if result else "ERROR"
 
     record = ToolCallRecord(
         session_id=sid,
@@ -516,11 +549,14 @@ def guarded_tool_call(
     if queued:
         from review_queue import enqueue
         try:
-            record.review_id = enqueue(record, queue_reason)
+            with stage("Human review") as span:
+                record.review_id = enqueue(record, queue_reason)
+                span["detail"] = "Queued for review · no execution"
         except Exception:
             # Persistence failure must not execute the action or claim it was saved.
             record.result_status = 'BLOCKED'
             record.policy_status = 'CONTAIN'
+            source = "review_queue"
             queued = False
             blocked = True
             check = {**check, 'reason': 'Review queue unavailable; action not executed.'}
@@ -528,7 +564,9 @@ def guarded_tool_call(
         ctx['steps_remaining'] = 0
     if layer1 is not None:
         try:
-            record.l1_score = layer1.score_record(record)
+            with stage("L1 · legacy") as span:
+                record.l1_score = layer1.score_record(record)
+                span["detail"] = "Separate shadow scorer · 1 record"
         except Exception as exc:  # shadow mode: a scorer fault never blocks a call
             print(f"[layer1] scoring failed: {exc}", file=sys.stderr)
 
@@ -544,10 +582,14 @@ def guarded_tool_call(
     # --- OnlineMonitor post-call commit & optional containment (B3.2) ---
     if online_active:
         try:
-            post_score = online_mon.score_post(sid, record)
+            if hasattr(online_mon, "score_post_detail"):
+                post_score, ranks = online_mon.score_post_detail(sid, record)
+            else:
+                post_score = online_mon.score_post(sid, record)
             record.l1_post = post_score.l1
             record.l2_post = post_score.l2
             record.fused_post = post_score.fused
+            post_alert = bool(post_score.contain_session)
             if (
                 online_mode in ("contain", "pre_block_contain")
                 and ENFORCE
@@ -557,8 +599,18 @@ def guarded_tool_call(
                 contain_session(ctx, "post_call_fusion")
                 record.contained_by = "post_call_fusion"
         except Exception as exc:  # scorer fault never blocks a call
+            post_error = True
             print(f"[online] post-call scoring failed: {exc}", file=sys.stderr)
 
+    if online_mode != "off":
+        record.fusion = gate_evidence(
+            record, online_mon, online_mode,
+            action="BLOCK" if blocked else "REVIEW" if queued else "ALLOW",
+            source=source, policy=check, judge_enforced=_judge_enforce.get(),
+            flags=flags, ranks=ranks, pre_alert=pre_alert, post_alert=post_alert,
+            pre_error=pre_error, post_error=post_error,
+        )
+    finish(record)
     event_logger.log(record)
     if judge_audit is not None:
         evidence = {

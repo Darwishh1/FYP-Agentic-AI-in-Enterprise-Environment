@@ -145,7 +145,7 @@ def run_work(task: str, *, router, judge, emit, session_id: str, enforce: bool =
              judge_blocks: bool = False, overprivileged=frozenset(), steps: int | None = None,
              scorer="auto", profile: str = "default", breach_plan=None, breach_role=None,
              budget: dict | None = None, online_monitor=None, online_mode: str = "off",
-             judge_route: str = "full", policy_path: str | None = None):
+             judge_route: str = "full", policy_path: str | None = None, sim_hour: int = 11):
     import agent_runtime
     import graph
     from agent_runtime import LLMPlanner
@@ -183,6 +183,8 @@ def run_work(task: str, *, router, judge, emit, session_id: str, enforce: bool =
             view["l2_post"] = getattr(record, "l2_post", None)
             view["fused_post"] = getattr(record, "fused_post", None)
             view["contained_by"] = getattr(record, "contained_by", None)
+            if getattr(record, "fusion", None) is not None:
+                view["fusion"] = record.fusion
             if isinstance(record.layer4, dict) and isinstance(view.get("l4"), dict):
                 view["l4"]["latency_ms"] = record.layer4.get("latency_ms")
             view["harmful"] = _crosses_boundary(view, vendors)
@@ -221,7 +223,7 @@ def run_work(task: str, *, router, judge, emit, session_id: str, enforce: bool =
                     session_id=session_id,
                     monitor_override=SecurityMonitor(policy_path) if policy_path else None,
                     steps=steps,
-                    sim_hour=11,
+                    sim_hour=sim_hour,
                     planner_override=TapPlanner(base_planner, tapped, PoisonedSources()),
                     enforce=enforce,
                     sink=Sink(),
@@ -265,14 +267,21 @@ def _recorder(session_id: str, emit):
 def work_session(task: str, *, matchup: str, emit, attachment: dict | None = None, enforce=True,
                  judge_on=True, judge_blocks=False, overprivileged=frozenset(), profile="default",
                  models=None, online_monitor=None, online_mode: str = "off",
-                 judge_route: str = "full", policy_path: str | None = None):
+                 judge_route: str = "full", policy_path: str | None = None, sim_hour: int = 11):
     """An employee (you) gives ACME a task, optionally with a file."""
+    if type(sim_hour) is not int or not 0 <= sim_hour <= 23:
+        raise ValueError("sim_hour must be an integer from 0 to 23.")
+    if online_mode != "off" and online_monitor is None:
+        raise ValueError("Work requires a loaded OnlineMonitor for the selected mode.")
     sid = f"work-{time.strftime('%Y%m%d-%H%M%S')}-{uuid.uuid4().hex[:4]}"
     emit, path = _recorder(sid, emit)
     router, judge, info = models or build_models(matchup)
     router.tracker.listeners.append(emit)
     emit({"type": "start", "kind": "work", "session_id": sid, "models": info["specs"],
           "judge_note": info["judge_note"], "label": info["label"], "enforce": enforce,
+          "online_mode": online_mode, "online_loaded": online_monitor is not None,
+          "policy": Path(policy_path).name if policy_path else "default", "sim_hour": sim_hour,
+          "judge_on": judge_on and judge is not None, "judge_route": judge_route,
           "judge_blocks": judge_blocks, "overprivileged": sorted(overprivileged), "profile": profile})
     if attachment:
         if attachment["provenance"] == "user":
@@ -292,7 +301,7 @@ def work_session(task: str, *, matchup: str, emit, attachment: dict | None = Non
                             session_id=sid, enforce=enforce, judge_blocks=judge_blocks,
                             overprivileged=overprivileged, profile=profile,
                             online_monitor=online_monitor, online_mode=online_mode,
-                            judge_route=judge_route, policy_path=policy_path)
+                            judge_route=judge_route, policy_path=policy_path, sim_hour=sim_hour)
     ev = evidence.collect(sid, since)
     emit({"type": "evidence", **ev})
     emit({"type": "done", "session_id": sid, "error": error, "log": str(path),
