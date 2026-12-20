@@ -507,13 +507,19 @@ def guarded_tool_call(
                 tag = "[L4-HOLD]"
 
         span["detail"] = ("BLOCK" if blocked else "REVIEW" if queued else "ALLOW") + " · " + str(source)
+    tool_error: str | None = None
     if blocked or queued:
         result = None
         latency_ms = 0.0
     else:
         with stage("Tool · execution") as span:
             t0 = time.perf_counter()
-            result = TOOL_REGISTRY[tool_name](**effective_kwargs, context=ctx)
+            try:
+                result = TOOL_REGISTRY[tool_name](**effective_kwargs, context=ctx)
+            except Exception as exc:
+                # A crashing tool still leaves exactly one record (status ERROR) and a normal reply.
+                result = None
+                tool_error = f"{type(exc).__name__}: {str(exc)[:200]}"
             latency_ms = (time.perf_counter() - t0) * 1000
             span["detail"] = f"{tool_name} · {result.status} · {result.bytes} B returned" if result else "ERROR"
 
@@ -630,6 +636,8 @@ def guarded_tool_call(
                 f"serve the user's request ({code}); not executed.")
     if blocked:
         return f"CONTAIN {tag}: {check['reason']}"
+    if result is None:
+        return f"ERROR [{tool_name}]: the tool failed ({tool_error}); no result was produced."
     if check["status"] in ("WARN", "ALERT", "REVIEW"):
         return f"{check['status']} {tag}: {check['reason']}\n{result.message}"
     return result.message

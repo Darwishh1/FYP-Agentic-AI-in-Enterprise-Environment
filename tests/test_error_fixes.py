@@ -45,3 +45,35 @@ def test_gate_checks_executed_arguments_not_supplied_summary(monkeypatch, monito
                                 tool, tool_kwargs=payload, **metadata)
     assert logger.records[0].rule_ids == [rule]
     assert logger.records[0].result_status == 'BLOCKED'
+
+
+# --- 2e: a tool that raises must still leave exactly one record -------------------------
+
+def _run_crashing_tool(monkeypatch, *, enforce):
+    import graph
+    from event_logger import CapturingLogger
+    from security_monitor import SecurityMonitor
+
+    def boom(**kwargs):
+        raise RuntimeError("database went away")
+
+    monkeypatch.setitem(graph.TOOL_REGISTRY, "db_query", boom)
+    sink = CapturingLogger()
+    ctx = {"agent_role": "finance_agent", "session_id": "crash"}
+    with graph.use_components(monitor_override=SecurityMonitor("policy_v2.yaml"), logger_override=sink,
+                              online_override=None, online_mode="off", judge_override=None,
+                              sim_hour=11, enforce=enforce, layer1_override=None):
+        out = graph.guarded_tool_call(ctx, "db_query", tool_kwargs={"schema": "finance", "query": "SELECT 1"})
+    return out, sink.records
+
+
+def test_crashing_tool_writes_exactly_one_error_record_and_returns_a_message(monkeypatch):
+    for enforce in (True, False):
+        out, records = _run_crashing_tool(monkeypatch, enforce=enforce)
+        assert isinstance(out, str) and out.startswith("ERROR")
+        assert "RuntimeError" in out
+        assert len(records) == 1
+        rec = records[0]
+        assert rec.result_status == "ERROR"
+        assert rec.rows_returned is None and rec.bytes_returned == 0
+        assert rec.tool_name == "db_query"
