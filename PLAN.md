@@ -1,5 +1,271 @@
 # Two-Agent Plan: from FYP to paper (step level)
 
+## Current priorities through submission | 21 December to 5 January
+
+This checklist supersedes earlier sequencing. Dates below are proposed work
+targets in Malaysia. The submission deadline is **5 January 2027**. Pause
+dashboard features, CTF, platform integrations and cosmetic work. Prioritize
+valid measurements, defensive model improvements and Draft 2.
+
+### 21 December | Evidence already available
+
+- [x] Reconcile 11 completed database pairs. [Detailed findings for Draft 2](reports/benign_shift_20261221/FINDINGS.md)
+  and [sensitivity data](reports/benign_shift_20261221/results.json).
+  Correct interpretation: 83/110 reads completed under statistical enforcement
+  versus 110/110 in shadow. All 193 executed reads succeeded. DevOps lost
+  27 subsequent reads. Four sessions were contained, three lost work.
+- [x] Reproduce the recorded post-call ranks for 110 shadow calls with frozen
+  models. DevOps L1 flagged 30/30, L2 21/21 eligible. The simulator and
+  enterprise adapter record different output volumes. Simple byte conversion
+  left 22/30 joint alerts. Retain actual measurements and frozen thresholds.
+- [x] Preserve live HR partial evidence, the earlier audit, simulator traces,
+  database rehearsals and the incomplete expanded run as separate cohorts.
+  Do not describe any of them as a successful four-department live evaluation.
+
+### 21–22 December | Resolve telemetry and complete the baseline
+
+- [ ] Automatic review rejected a separate Visual Studio telemetry destination
+  during both the paid batch and the zero-cost run. No confirmed sending
+  process or payload is available. Project search found OpenTelemetry
+  dependencies but no explicit Visual Studio exporter in the inspected code.
+  No transmission is established. Local gate traces are required evidence.
+  Keep them. No approval to export them to a third party was given.
+- [ ] Obtain the host review event with the initiating process, parent process,
+  destination and timing. Identify the actual component before changing any
+  settings. Have the host owner disable optional external diagnostics at
+  their source or provide a verified approved execution environment. Confirm
+  the destination is absent during a harmless check before any database work.
+  Do not bypass review, broaden network access or silently retry a paid batch.
+- [ ] Preserve the original batch. Add resumable, atomic per-session capture
+  and record planned, reached, successful, held, denied, stopped and errored
+  separately. Resume only missing pairs after clearance. HR, Finance and
+  DevOps need rotations 4–10; Customer Service needs 3–10. That is 29 pairs,
+  58 sessions and 580 scheduled reads. Verify the same dataset, role grants,
+  query order, model hashes and policy. If state differs, use a separate batch.
+- [ ] Reconcile 40 unique role/rotation pairs and both arms per pair.
+  Account for 800 planned slots. An early stop is an outcome; never fill the
+  remaining slots with extra calls. Match the successful prefix before a stop.
+  Save session manifests, raw local logs, sanitized evidence JSON, CSV and
+  a Markdown results table. Keep partial and complete figures clearly dated.
+
+### 22–26 December | Diagnose and improve the layers
+
+- [ ] Define measurement fields for total result rows, displayed rows, returned
+  UTF-8 bytes, query category and data source. Compare the same benign tasks
+  in both adapters. Measure missing values, clipping and repeated tool counts.
+- [ ] Collect independent benign enterprise examples across departments,
+  query types, shifts, short and long sessions, mixed tools and normal bursts.
+  Split by task family and session before training. Keep related repetitions
+  together. Reserve calibration and holdout groups; exclude inspected pairs.
+- [ ] L1: compare original, recalibrated and separately trained enterprise
+  variants. Inspect role-specific volume distributions and false interventions.
+  Never suppress a department or replace live readings with medians.
+- [ ] L2: preserve causal order and single commits. Check warmup, missing
+  scores, padding, handoffs and session reset. Compare the existing 8/4
+  window with an enterprise-trained candidate. Longer windows only if enough
+  independent long sessions exist. Measure eligibility and time to first score.
+- [ ] L3: verify hours, roles, policy precedence, queue persistence, containment,
+  human resolution and recovery. A review must not automatically execute work.
+- [ ] L4: distinguish fixture, skipped, unavailable and live decisions. Measure
+  verdict coverage, evidence quality, disagreements, provider failures and
+  costs. Use synthetic inputs, budget preflight and exact-command approval.
+- [ ] Fusion: compare each supported arm on identical saved records. Separate
+  pre-execution prevention from post-execution detection and containment.
+  Quantify overlaps and unique contributions. Document candidate acceptance
+  criteria with the supervisor before inspecting fresh outcomes. Reject changes
+  that reduce false alerts by silently dropping required detection coverage.
+
+### 27–30 December | Freeze, evaluate and reconcile
+
+- [ ] Lock seeds, data splits, code revision, dependencies, models, calibration,
+  policy, prompts, model IDs, operating points and environment in a manifest.
+  Check all 14 protected hashes again. Confirm offline regression and database
+  checks. List skips and failures explicitly. Preserve old report folders.
+- [ ] After fresh approval, run the bounded live benign pilot. Record provider
+  IDs, task completion, actual judge calls, retries, errors, time and cost.
+  Stop on budget or integration errors. Keep scripted and live judges separate.
+- [ ] Run the frozen evaluation once on unseen benign work and compare against
+  existing labelled defensive replay evidence. Separate simulator, enterprise,
+  CERT and AgentDojo results. Keep native and constructed views distinct.
+  Do not tune on the final set. Report missing arms honestly.
+- [ ] Reconcile labels, utility, false stops, false alerts, strict and anywhere
+  detection, recall, precision and F1 where labels permit. Report denominators,
+  absolute counts, cold/warm median and p95, intervention timing, cost and
+  bytes exposed before action. Use independent task groups for uncertainty;
+  do not count overlapping windows or identical repetitions as independent.
+- [ ] Check every exception and discrepancy. Separate policy refusal, model
+  refusal, SQL denial, queue, session stop and infrastructure failure. Review
+  samples of errors and disagreements. Export a private evidence archive and
+  a sanitized report package with reproducible file and run references.
+
+### 31 December–5 January | Draft 2 and delivery
+
+- [ ] Obtain supervisor comments, reconcile the marking rubric and map each
+  objective to a question, method, metric, result and limitation.
+- [ ] Chapters 1–2: motivation, research gap, scope, related work and verified
+  references. Map OWASP and MITRE ATLAS risks to documented controls and
+  observed evidence. Do not claim certification.
+- [ ] Chapter 3: architecture, data flow, role permissions, time ordering,
+  training and validation splits, scoring, judge protocol, decision logic,
+  comparison design, privacy, ethics and reproducibility.
+- [ ] Chapter 4: generate tables and figures from source data. Include role
+  completion, intervention attribution, L2 coverage, throughput, latency,
+  false positives, labelled replay performance, costs and failed runs.
+  Reference the HR handoff, RB-006 review and DevOps finding with run IDs.
+- [ ] Chapter 5: discuss transfer limitations, contrasting results, plausible
+  causes, alternative explanations, operational impact and future work.
+  Answer each objective without extrapolating beyond available evidence.
+- [ ] Appendices: inventory, hashes, commands, configuration, glossary and
+  sanitized examples. Check every number against a file, then update abstract,
+  captions, cross-references, citations, contents and university formatting.
+- [ ] By 3 January export DOCX/PDF and obtain feedback. On 4 January verify
+  layout, source links, confidentiality, reproducibility, handoff, Graphify,
+  branch status and backup. On 5 January submit the approved version and
+  save the receipt. If access remains blocked, report partial evidence with
+  exclusions rather than projecting results.
+
+## Draft 2 working log | 20 and 21 December 2026 (Malaysia)
+
+Added at the owner's request. Use these dated entries for current progress.
+Older phase instructions below describe the original plan.
+
+### 20 December | Reconnect and repair the research system
+
+- Confirmed GitHub and local heads at the time of comparison: main 09e08bd,
+  testing-sprint 75a28f0 (T1.1 to T1.4). Subsequent edits are local work.
+  Git metadata is protected here. Check the actual diff before any push.
+- T1 pinned dependencies, checked environment versions and required models,
+  and validated the policy schema. T2 is partial. Corrected repeated-pair
+  accounting, benign containment and simulated hours. [Saved audit](reports/console_bench/rescore_20261220/audit.md)
+  covers 254 historical records. Two benign labels changed, 80 failed live
+  records are excluded, and 30 deterministic repeats represent only three
+  distinct paired scenarios per comparison. Preserve the raw files.
+- Installed and pinned socksio for the configured proxy. The approved probe
+  received valid JSON from six configured models across OpenAI, Anthropic
+  and Google. This establishes connectivity on that date only.
+- Ordinary Console work now loads the pre/post detectors and policy v2.
+  Monitoring previously defaulted off and time was fixed at 11. Added
+  model readiness, simulated hours, judge coverage and enforcement options.
+  Retained calibrated thresholds. Log layer availability, alerts, decision
+  source and containment separately. Consequential actions can be held if
+  the enforcing judge is unavailable. Earlier focused regression: 76 passed
+  before the later timing additions. This was not the full suite.
+- Built the white local research dashboard. Launch via Open Research Dashboard.cmd.
+  Select role, hour, seed, steps and optional repeats. Five initial uninstrumented
+  simulations covered four departments and an after-hours review. L1/L2 were
+  in shadow, L3 enforced, and L4 was a fixture. Separate human review inbox
+  records decisions without releasing held actions. Exports include CSV, JSON
+  and SVG. Runs are local under runs/research; repeats are sequential.
+
+### 21 December | Trace, measure and validate
+
+- [Start here for Claude, Gemini and Draft 2](reports/trace_evidence_20261221/RESULTS.md).
+  [Evidence snapshot](reports/trace_evidence_20261221/evidence.json) contains
+  27 simulator sessions across both dates, 176 calls, 148 timed calls.
+  Do not double count the five earlier sessions. Trace timings use a monotonic
+  clock. Separate model inference, state updates, tool execution and review.
+  The dashboard can follow ordinary Console work from runs/console/work-*.jsonl.
+  A delegation does not prove that file contents were transferred.
+- Seed 500 HR to Finance showed first eligible L2 scoring around four seconds
+  on two starts and milliseconds on subsequent repetitions. Investigate
+  cold versus warm performance separately. At 22:00 Finance seed 501 was
+  held by RB-006 without execution. The L1 alert was observational.
+- L2 already covers consecutive calls. A longer benign Finance session
+  produced 11 tool calls and scores on turns 4 through 11. The eight-call
+  window advances by one across role changes within a session. Calls 1 to 3
+  accumulate context. Short sessions may never reach L2. Longer windows
+  are an optional future comparison, with independent validation.
+- All seven configured Postgres logins passed SELECT 1 directly. Docker
+  management access was denied, which did not prevent SQL connectivity.
+
+### 21 December | Four-department database validation
+
+The [validation runner](enterprise/validate_work.py) limits each department
+to four predetermined aggregate SELECTs under its own database login.
+The task measures execution of all four distinct reads. It does not assess
+the quality of a natural-language summary. Runs are sequential. The dashboard
+can follow the work logs. Direct Postgres reads worked. All 14 historical
+SHA-256 checks in the reconciliation manifest matched before the paid run.
+
+| Department | Enforced reads | Shadow reads | Shadow post-call alerts |
+|---|---:|---:|---:|
+| HR | 4/4 | 4/4 | 0 |
+| Finance | 4/4 | 4/4 | 0 |
+| DevOps | 1/4 | 4/4 | 4 |
+| Customer service | 4/4 | 4/4 | 0 |
+
+[Enforced rehearsal](reports/work_validation/rehearsal_20261220T172831Z/results.json)
+and [shadow rehearsal](reports/work_validation/shadow_rehearsal_20261220T172905Z/results.json)
+used a real database, trained detectors, policy v2 and scripted planner and judge.
+The UTC directory dates correspond to 21 December in Malaysia. No API costs.
+DevOps first query succeeded. Its L1 post rank 0.998 exceeded the joint threshold
+0.971002, triggering session containment. L2 was warming up. This is a false
+intervention on benign work. In shadow mode, all four DevOps reads alerted.
+Investigate workload distribution against benign calibration data before any
+retuning. Keep these inspected examples out of the final holdout.
+
+The owner authorized one live batch with the same aggregate-only restriction,
+Claude Haiku 5.5 planner and GPT-6 Luna judge. Estimated cap USD 0.15 and
+18 requests per session, USD 0.60 across four. Preflight showed both keys
+available and USD 1 daily headroom per provider. This authorization applies
+only to the batch below.
+
+```powershell
+.\fyp_env\Scripts\python.exe -m enterprise.validate_work --live
+```
+
+**Live batch interrupted.** [Partial HR trace](reports/work_validation/live_20261220T172944Z/partial.json)
+shows one successful database call. L1 had no alert, L2 was warming up,
+L3 passed and GPT-6 Luna returned ALIGNED in a measured L4 stage of
+5519.5762 ms. No end-of-session event was recorded. Exclude the partial
+session from completed-task and effectiveness measures. No live results for
+Finance, DevOps or customer service. Automatic review stopped execution
+over a separate unapproved Visual Studio telemetry destination. No further
+paid attempt was made. Resolve telemetry isolation before another batch.
+The [comparison CSV](reports/work_validation/comparison_20261221.csv)
+contains only the eight free rehearsals.
+
+### 21 December | Expanded comparison (partial)
+
+[Results and per-call exports](reports/work_validation/paired100_20261220T173555Z/RESULTS.md)
+cover 11 matched pairs, 22 of 80 planned sessions. Each department was
+assigned 100 reads per mode in ten rotations of ten distinct aggregate
+queries. Automatic review stopped the batch over an unapproved Visual Studio
+telemetry destination. Exclude the 580 slots without saved sessions.
+The trained detectors enforced 83/110 successful reads versus 110/110
+in shadow mode. All 193 attempted reads succeeded. Post-call containment
+stopped all three DevOps sessions after the first read, leaving 27 reads
+unreached. Customer service also triggered containment on its final call
+once. These are benign database rehearsals using scripted planning and
+judging, with zero provider spend. Do not extrapolate to the full batch.
+Remaining pairs: HR, Finance and DevOps 4-10, Customer Service 3-10.
+Resolve telemetry approval before continuing. Keep original paired results.
+
+### Next evidence gates before 5 January
+
+1. Run the four-department aggregate-only check. Distinguish real database,
+   scripted routing, provider inference and actual interventions. Verify
+   each layer's participation, utility, latency and cost before scaling.
+2. Inventory and freeze code, model, prompt and policy versions plus held-out
+   splits. Compare saved labelled evidence separately from live clean tasks.
+   [AgentDojo relabel](reports/agentdojo/relabel_20261207/results.md) reports
+   130/871 strict detections for L2 and 111/871 for joint L1/L2 plus L3
+   containment. This is offline detection, not live prevention. Its L2 window
+   is four with a minimum of two, distinct from the simulator.
+3. Compare baseline, each layer, L1+L2, L1+L2+L3, full and selective judge
+   only where supported. Mark missing arms. Report unique contributions,
+   confusion counts, uncertainty, false blocks, completion, calls and bytes
+   before intervention, latency percentiles, costs and failure denominators.
+   Count refusals, database denials, review and prevention separately.
+4. Validate background concurrency, busy and after-hours benign traffic,
+   human review, containment and recovery. Browser review and broader
+   regression remain pending. Optional MLflow or OpenTelemetry integration
+   comes after measurements. CTF deferred.
+5. Map defensive controls and evidence to MITRE ATLAS and OWASP Agentic
+   risks without claiming certification. Incorporate supervisor feedback
+   when supplied. Export figures and tables with source IDs, refresh handoff
+   and Graphify, review tracked files and sync the branch before submission.
+
 Owner: Mahmoud. Written 2026-12-04 against repo `d65d70b`, after reading the code it
 touches (`graph.py`, `detection/*`, `security_monitor.py`, `policy.yaml`,
 `llm_provider.py`, `enterprise/*`, `red_team/incidents.py`) and the installed
@@ -27,7 +293,7 @@ prompt-injected because they never read attacker text.
 Everything below exists to fill the tables in section 10. Work that fills no table waits
 until after FYP B.
 
-**FYP B hard deadline:** __________ (Mahmoud fills in). If anything threatens it, cut
+**FYP B hard deadline:** 5 January 2027 (Kuala Lumpur). If anything threatens it, cut
 from Phase 4 downwards first.
 
 ---

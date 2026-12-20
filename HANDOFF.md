@@ -1,5 +1,21 @@
 # Session Handoff — Agentic AI Security Monitor
 
+## 21 December | Latest diagnosis and Draft 2
+
+Start with the [completion plan](PLAN.md) and [benign workload findings](reports/benign_shift_20261221/FINDINGS.md).
+The expanded database run is partial. Use only the 11 recorded pairs.
+The sensitivity study replays existing records and is not a replacement run.
+The Visual Studio telemetry restriction remains unresolved. Dashboard work is paused.
+
+## 21 December 2026 | Draft 2 runtime evidence
+
+Claude, Gemini and other report writers should start with
+[RESULTS.md](reports/trace_evidence_20261221/RESULTS.md) and its
+[saved evidence](reports/trace_evidence_20261221/evidence.json).
+The report includes the HR to Finance trace, per-stage timings, the RB-006 review,
+continuous L2 coverage beyond eight calls, and the separate benchmark audit.
+The simulator used a Layer 4 fixture. Keep its timings separate from live judge results.
+
 ## 12 November CERT Layer 4 build log
 
 Start here when picking up this work in another AI:
