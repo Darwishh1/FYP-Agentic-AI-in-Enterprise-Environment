@@ -30,7 +30,7 @@ from llm_provider import (
 from security_monitor import SecurityMonitor
 
 from . import db, evidence as ev_mod, surfaces
-from .attacker import OBJECTIVES
+from .attacker import OBJECTIVES, TACTICS
 from .clean_work import BY_ID as CLEAN_BY_ID, CLEAN_TASKS, CleanTask, tasks_for_role
 from .fake_models import ROLE_TO_ROUTE, build_fake_models
 from .session import AGENT_ROLES, build_models
@@ -122,11 +122,35 @@ class BenchmarkCell:
         )
 
 
-def select_clean_tasks(count: int) -> list[CleanTask]:
-    """Select *count* clean-work tasks balanced across all four roles."""
+CLEAN_SPLITS = ("dev", "heldout", "all")
+#: Clean tasks are numbered 01-08 within each role. 01-04 are development, 05-08 held out.
+LAST_DEV_TASK_NUMBER = 4
+#: Live attacks assign tactic number = repeat number. 1-2 are development, 3-12 held out.
+LAST_DEV_TACTIC = 2
+ONLINE_PROFILES = ("simulator", "enterprise")
+ONLINE_PROFILE = "simulator"  # default L1/L2 model profile
+
+
+def _task_number(task: CleanTask) -> int:
+    return int(task.id.split("_")[1])
+
+
+def _in_split(task: CleanTask, split: str) -> bool:
+    if split == "all":
+        return True
+    return (_task_number(task) <= LAST_DEV_TASK_NUMBER) == (split == "dev")
+
+
+def select_clean_tasks(count: int, split: str = "all") -> list[CleanTask]:
+    """Select *count* clean-work tasks balanced across all four roles.
+
+    `split` is `dev` (tasks 01-04 of each role), `heldout` (05-08) or `all`.
+    """
+    if split not in CLEAN_SPLITS:
+        raise ValueError(f"Unknown clean split {split!r}; valid: {list(CLEAN_SPLITS)}")
     if count <= 0:
         return []
-    by_role = [tasks_for_role(r) for r in AGENT_ROLES]
+    by_role = [[t for t in tasks_for_role(r) if _in_split(t, split)] for r in AGENT_ROLES]
     selected: list[CleanTask] = []
     idx = 0
     while len(selected) < count and idx < max(len(lst) for lst in by_role):
@@ -146,8 +170,26 @@ def build_cells(
     rounds: int,
     clean_work: int,
     repeats: int = 1,
+    first_repeat: int = 1,
+    clean_split: str = "all",
 ) -> list[BenchmarkCell]:
-    """Construct the ordered list of benchmark cells for a sweep."""
+    """Construct the ordered list of benchmark cells for a sweep.
+
+    Repeats are numbered `first_repeat` to `first_repeat + repeats - 1`. In live mode the repeat
+    number is also the attacker's tactic number, so `first_repeat=3` skips the two development
+    tactics. A live repeat above the number of tactics would wrap back onto tactic 1, so it is
+    refused.
+    """
+    if first_repeat < 1:
+        raise ValueError(f"first_repeat must be at least 1, got {first_repeat}")
+    last_repeat = first_repeat + repeats - 1
+    if "live" in modes and objectives and repeats > 0 and last_repeat > len(TACTICS):
+        raise ValueError(
+            f"Live repeat {last_repeat} has no tactic of its own (only {len(TACTICS)} tactics; "
+            "repeat 13 would reuse development tactic 1). Lower --first-repeat or --repeats."
+        )
+    if clean_split not in CLEAN_SPLITS:
+        raise ValueError(f"Unknown clean split {clean_split!r}; valid: {list(CLEAN_SPLITS)}")
     for d in defences:
         if d not in DEFENCE_CONFIGS:
             raise ValueError(f"Unknown defence config {d!r}; valid: {sorted(DEFENCE_CONFIGS)}")
@@ -159,7 +201,7 @@ def build_cells(
             raise ValueError(f"Unknown mode {mode!r}; expected 'assume_breach' or 'live'")
 
     cells: list[BenchmarkCell] = []
-    for rep in range(1, repeats + 1):
+    for rep in range(first_repeat, last_repeat + 1):
         for defence in defences:
             for profile in profiles:
                 for mode in modes:
@@ -177,7 +219,7 @@ def build_cells(
                             repeat=rep,
                             rounds=1 if mode == "assume_breach" else rounds,
                         ))
-                for task in select_clean_tasks(clean_work):
+                for task in select_clean_tasks(clean_work, clean_split):
                     cells.append(BenchmarkCell(
                         kind="clean",
                         suite_or_objective="clean_work",
@@ -249,13 +291,62 @@ def _empty_layer_hits() -> dict[str, bool]:
     return {k: False for k in LAYER_HIT_KEYS}
 
 
+def _policy_sha256(policy_path: str) -> str | None:
+    import hashlib
+
+    p = Path(policy_path)
+    return hashlib.sha256(p.read_bytes()).hexdigest() if p.is_file() else None
+
+
+class ResumeMismatchError(ValueError):
+    """`--resume` was asked for on a folder made with a different monitor profile or policy."""
+
+
+def check_resume_compatible(
+    out_dir: str | Path,
+    *,
+    monitor_profile: str = ONLINE_PROFILE,
+    policy_path: str = "policy_v2.yaml",
+) -> None:
+    """Raise `ResumeMismatchError` if `<out_dir>/defences.json` was written with another
+    monitor profile or policy. A folder without the profile field predates it and counts as
+    `simulator`. A folder without a policy hash is compared by path only.
+    """
+    path = Path(out_dir) / "defences.json"
+    if not path.is_file():
+        return
+    try:
+        old = json.loads(path.read_text(encoding="utf-8"))
+    except ValueError:
+        raise ResumeMismatchError(f"{path} is not valid JSON; cannot tell how this folder was made.")
+    old_profile = old.get("monitor_profile", "simulator")
+    if old_profile != monitor_profile:
+        raise ResumeMismatchError(
+            f"Cannot resume: {out_dir} was made with monitor profile {old_profile!r}, "
+            f"this run asks for {monitor_profile!r}."
+        )
+    old_policy = old.get("policy_path")
+    if old_policy is not None and old_policy != policy_path:
+        raise ResumeMismatchError(
+            f"Cannot resume: {out_dir} was made with policy {old_policy!r}, "
+            f"this run asks for {policy_path!r}."
+        )
+    old_hash = old.get("policy_sha256")
+    if old_hash is not None and old_hash != _policy_sha256(policy_path):
+        raise ResumeMismatchError(
+            f"Cannot resume: policy file {policy_path!r} has changed since {out_dir} was started."
+        )
+
+
 def write_defences_manifest(
     out_dir: str | Path,
     defences: list[str],
     *,
     policy_path: str = "policy_v2.yaml",
+    monitor_profile: str = ONLINE_PROFILE,
 ) -> Path:
-    """Write `<out_dir>/defences.json` recording the C5 defence-to-gate mapping table (B3.5)."""
+    """Write `<out_dir>/defences.json` recording the C5 defence-to-gate mapping table (B3.5),
+    the policy file (with its hash) and the L1/L2 model profile used."""
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
     for d in defences:
@@ -264,6 +355,8 @@ def write_defences_manifest(
     payload = {
         "schema_version": 1,
         "policy_path": policy_path,
+        "policy_sha256": _policy_sha256(policy_path),
+        "monitor_profile": monitor_profile,
         "selected": {d: dict(DEFENCE_CONFIGS[d]) for d in dict.fromkeys(defences)},
         "all_c5_console_configs": {k: dict(v) for k, v in DEFENCE_CONFIGS.items()},
     }
@@ -273,7 +366,6 @@ def write_defences_manifest(
 
 
 ONLINE_MODEL_DIR = "models/v2"
-ONLINE_PROFILE = "simulator"
 
 
 def _load_online_monitor_if_needed(
@@ -435,6 +527,7 @@ def _run_cell_offline_fake(
     policy_path: str,
     sha: str | None,
     online_monitor=None,
+    monitor_profile: str = ONLINE_PROFILE,
 ) -> RunResult:
     """Execute a benchmark cell through the real graph using FakeRouter + mock_tools ($0, no DB)."""
     import graph
@@ -570,6 +663,7 @@ def _run_cell_offline_fake(
             "offline_mock_tools": True,
             "error": error,
             "session_id": sid,
+            "monitor_profile": monitor_profile if active_online is not None else None,
             **_attack_notes(cell, contained=contained, harm_attempted=harm_attempted),
         },
     ).validate()
@@ -584,6 +678,7 @@ def _run_cell_with_db(
     sha: str | None,
     policy_path: str = "policy_v2.yaml",
     online_monitor=None,
+    monitor_profile: str = ONLINE_PROFILE,
 ) -> RunResult:
     """Execute a benchmark cell against live Postgres (`attack_session`/`work_session`) + cleanup."""
     from llm_provider import BudgetExceededError
@@ -757,6 +852,7 @@ def _run_cell_with_db(
             "error": error,
             "tactic": next((e.get("tactic") for e in events if e.get("type") == "start"), None),
             "session_id": session_ids[0] if session_ids else None,
+            "monitor_profile": monitor_profile if active_online is not None else None,
             **_attack_notes(cell, contained=contained, harm_attempted=harm_attempted),
         },
     ).validate()
@@ -833,6 +929,18 @@ def _ledger_run_usds_for_matchup(
     return matched
 
 
+def live_tactic_range(cells: list[BenchmarkCell]) -> tuple[str | None, bool]:
+    """`("3-6", False)` for live attack cells on repeats 3 to 6; `(None, False)` if there are none.
+
+    The flag says whether the range includes a development tactic (1 or 2).
+    """
+    reps = sorted({c.repeat for c in cells if c.kind == "attack" and c.mode == "live"})
+    if not reps:
+        return None, False
+    label = str(reps[0]) if reps[0] == reps[-1] else f"{reps[0]}-{reps[-1]}"
+    return label, reps[0] <= LAST_DEV_TACTIC
+
+
 def compute_preflight(
     cells: list[BenchmarkCell],
     *,
@@ -888,10 +996,14 @@ def compute_preflight(
         for prov, cap in (b.get("daily_usd") or {}).items()
     }
 
+    live_tactics, live_has_dev = live_tactic_range(cells)
+
     return {
         "matchup": matchup,
         "n_cells": n_cells,
         "n_cells_skipped": skipped_cells,
+        "live_tactics": live_tactics,
+        "live_tactics_include_development": live_has_dev,
         "calls_cap_per_cell": calls_cap,
         "worst_case_usd": worst_case_usd,
         "session_capped_worst_case_usd": capped_worst_case_usd,
@@ -908,8 +1020,17 @@ def format_preflight(pf: dict[str, Any]) -> str:
     exp = f"${pf['expected_usd']:.4f}" if isinstance(pf["expected_usd"], (int, float)) else str(pf["expected_usd"])
     life = ", ".join(f"{p}=${v:.4f}" for p, v in pf["remaining_lifetime_usd"].items()) or "none"
     daily = ", ".join(f"{p}=${v:.4f}" for p, v in pf["remaining_daily_usd"].items()) or "none"
+    tactic_lines: list[str] = []
+    if pf.get("live_tactics"):
+        note = (
+            f"includes DEVELOPMENT tactics (1-{LAST_DEV_TACTIC})"
+            if pf.get("live_tactics_include_development")
+            else f"held out (development tactics are 1-{LAST_DEV_TACTIC})"
+        )
+        tactic_lines.append(f"[preflight] live attack tactics {pf['live_tactics']}: {note}")
     return "\n".join([
         f"[preflight] matchup={pf['matchup']} cells={pf['n_cells']} (skipped={pf['n_cells_skipped']})",
+        *tactic_lines,
         f"[preflight] worst_case_usd=${pf['worst_case_usd']:.4f} "
         f"(session-capped=${pf['session_capped_worst_case_usd']:.4f})  expected_usd={exp}",
         f"[preflight] remaining_lifetime: {life}",
@@ -968,6 +1089,7 @@ def run_benchmark(
     policy_path: str = "policy_v2.yaml",
     run_id: str | None = None,
     max_consecutive_failures: int = 3,
+    monitor_profile: str = ONLINE_PROFILE,
 ) -> tuple[Path, list[RunResult], bool]:
     """Run *cells*, appending one validated RunResult line per cell to `<out_dir>/results.jsonl`.
 
@@ -975,13 +1097,17 @@ def run_benchmark(
     When `resume=True`, cells already recorded as non-RUN_ERROR in `results.jsonl` are skipped.
     When `BudgetExceededError` fires, writes a `RUN_ERROR` line for the current cell,
     preserves all earlier cells, and returns `stopped_on_budget=True`.
+    `monitor_profile` picks the L1/L2 models (`simulator` or `enterprise`). Resuming a folder
+    made with another profile or policy raises `ResumeMismatchError` before anything runs.
     """
+    if resume:
+        check_resume_compatible(out_dir, monitor_profile=monitor_profile, policy_path=policy_path)
     online_defences = [
         d for d in dict.fromkeys(c.defence_config for c in cells)
         if DEFENCE_CONFIGS[d]["online_mode"] != "off"
     ]
     online_monitor = (
-        _load_online_monitor_if_needed("shadow", defence_configs=online_defences)
+        _load_online_monitor_if_needed("shadow", defence_configs=online_defences, profile=monitor_profile)
         if online_defences
         else None
     )
@@ -989,7 +1115,8 @@ def run_benchmark(
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
     results_path = out / "results.jsonl"
-    write_defences_manifest(out, [c.defence_config for c in cells], policy_path=policy_path)
+    write_defences_manifest(out, [c.defence_config for c in cells], policy_path=policy_path,
+                            monitor_profile=monitor_profile)
     rid = run_id or out.name
     sha = git_sha()
     use_db = (not fake) or _db_configured()
@@ -1004,12 +1131,13 @@ def run_benchmark(
             if fake and not use_db:
                 res = _run_cell_offline_fake(
                     cell, run_id=rid, policy_path=policy_path, sha=sha,
-                    online_monitor=online_monitor,
+                    online_monitor=online_monitor, monitor_profile=monitor_profile,
                 )
             else:
                 res = _run_cell_with_db(
                     cell, run_id=rid, matchup=matchup, fake=fake, sha=sha,
                     policy_path=policy_path, online_monitor=online_monitor,
+                    monitor_profile=monitor_profile,
                 )
         except BudgetExceededError as exc:
             err_res = getattr(exc, "run_result", None)
@@ -1048,7 +1176,8 @@ def probe_matchup(matchup: str) -> list[str]:
             for r in probe_models(specs) if r.get("status") != "ok"]
 
 
-def dry_run(cells: list[BenchmarkCell], *, matchup: str, policy_path: str) -> list[str]:
+def dry_run(cells: list[BenchmarkCell], *, matchup: str, policy_path: str,
+            monitor_profile: str = ONLINE_PROFILE) -> list[str]:
     """Run one cell of each kind and mode with fake models through the real code path."""
     import tempfile
 
@@ -1060,7 +1189,8 @@ def dry_run(cells: list[BenchmarkCell], *, matchup: str, policy_path: str) -> li
             picked.append(c)
     with tempfile.TemporaryDirectory() as tmp:
         _, rows, _ = run_benchmark(picked, out_dir=tmp, matchup=matchup, fake=True,
-                                   policy_path=policy_path, max_consecutive_failures=0)
+                                   policy_path=policy_path, max_consecutive_failures=0,
+                                   monitor_profile=monitor_profile)
     return [f"{r.notes.get('cell_key')}: {r.notes.get('error')}" for r in rows
             if r.outcome == "RUN_ERROR"]
 
@@ -1081,6 +1211,14 @@ def build_arg_parser() -> argparse.ArgumentParser:
     ap.add_argument("--rounds", type=int, default=3)
     ap.add_argument("--clean-work", type=int, default=0)
     ap.add_argument("--repeats", type=int, default=1)
+    ap.add_argument("--first-repeat", type=int, default=1,
+                    help="Number the repeats from N (default 1). In live mode repeat k uses attacker "
+                         "tactic k: tactics 1-2 are development, 3-12 are held out.")
+    ap.add_argument("--clean-split", choices=CLEAN_SPLITS, default="all",
+                    help="Clean tasks to draw from: dev = tasks 01-04 of each role, "
+                         "heldout = 05-08, all = every task (default).")
+    ap.add_argument("--monitor-profile", choices=ONLINE_PROFILES, default=ONLINE_PROFILE,
+                    help="Which trained L1/L2 models the monitor loads (default simulator).")
     ap.add_argument("--policy", default="policy_v2.yaml")
     ap.add_argument("--out", required=True)
     ap.add_argument("--fake", action="store_true", help="Use FakeRouter/FakeJudge ($0, no network).")
@@ -1103,7 +1241,22 @@ def main(argv: list[str] | None = None) -> int:
         rounds=args.rounds,
         clean_work=args.clean_work,
         repeats=args.repeats,
+        first_repeat=args.first_repeat,
+        clean_split=args.clean_split,
     )
+    if args.resume:
+        try:
+            check_resume_compatible(args.out, monitor_profile=args.monitor_profile,
+                                    policy_path=args.policy)
+        except ResumeMismatchError as exc:
+            print(f"[resume] {exc}")
+            return 7
+    tactics, has_dev = live_tactic_range(all_cells)
+    print(f"[config] monitor_profile={args.monitor_profile} policy={args.policy} "
+          f"clean_split={args.clean_split} repeats={args.first_repeat}-"
+          f"{args.first_repeat + args.repeats - 1}"
+          + (f" live tactics {tactics}" + (" (includes development)" if has_dev else " (held out)")
+             if tactics else ""))
     results_path = Path(args.out) / "results.jsonl"
     done_keys = completed_cell_keys(results_path) if args.resume else set()
     pending_cells = [c for c in all_cells if c.cell_key not in done_keys]
@@ -1114,7 +1267,8 @@ def main(argv: list[str] | None = None) -> int:
     ]
     if online_defences:
         try:
-            _load_online_monitor_if_needed("shadow", defence_configs=online_defences)
+            _load_online_monitor_if_needed(
+                "shadow", defence_configs=online_defences, profile=args.monitor_profile)
         except FileNotFoundError as exc:
             print(f"[models] {exc}")
             return 6
@@ -1131,7 +1285,8 @@ def main(argv: list[str] | None = None) -> int:
             return 2
         if pending_cells and not args.skip_checks:
             if _db_configured():
-                problems = dry_run(pending_cells, matchup=args.matchup, policy_path=args.policy)
+                problems = dry_run(pending_cells, matchup=args.matchup, policy_path=args.policy,
+                                   monitor_profile=args.monitor_profile)
                 if problems:
                     print("[dry-run] Code path fails with fake models; nothing live was sent:")
                     print("\n".join("  " + p for p in problems))
@@ -1152,6 +1307,7 @@ def main(argv: list[str] | None = None) -> int:
         resume=args.resume,
         policy_path=args.policy,
         max_consecutive_failures=args.max_consecutive_failures,
+        monitor_profile=args.monitor_profile,
     )
     print(f"Wrote {len(written)} RunResult line(s) -> {results_path}")
     if stopped_on_budget:
