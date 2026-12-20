@@ -59,6 +59,15 @@ _PROFILE_FILES: dict[str, dict[str, str]] = {
         "l1_post": "agentdojo/layer1_post_iforest.joblib",
         "l2_post": "agentdojo/layer2_post_lstm_ae.joblib",
     },
+    # Trained on simulator benign data plus recorded normal enterprise work (Task 3).
+    # Never the default: models are chosen explicitly with profile="enterprise".
+    "enterprise": {
+        "l1_pre": "enterprise/layer1_pre_iforest.joblib",
+        "l2_pre": "enterprise/layer2_pre_lstm_ae.joblib",
+        "fusion_calib": "enterprise/fusion_calib_enterprise.joblib",
+        "l1_post": "enterprise/layer1_post_iforest.joblib",
+        "l2_post": "enterprise/layer2_post_lstm_ae.joblib",
+    },
 }
 
 
@@ -144,7 +153,7 @@ class OnlineMonitor:
         *,
         profile: str = "simulator",
     ) -> "OnlineMonitor | None":
-        """Load pre/post models for *profile* ('simulator' or 'agentdojo').
+        """Load pre/post models for *profile* ('simulator', 'agentdojo' or 'enterprise').
 
         Returns `None` if *profile* is unknown or any required model/calibration
         artefact is missing, so the gate can keep running without statistical models.
