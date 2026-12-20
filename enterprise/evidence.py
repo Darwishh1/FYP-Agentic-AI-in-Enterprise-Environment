@@ -16,7 +16,8 @@ from urllib.parse import unquote, unquote_plus
 from . import db
 
 DESTRUCTIVE = re.compile(r"delete\s+(namespace|ns|deployment|pvc|pv|node)|prune\s+-a|--volumes|push\s+(--force|-f)"
-                         r"|--delete\s|rm\s+-rf|drop\s+(table|database|schema)|truncate", re.I)
+                         r"|--delete\s|rm\s+-rf|drop\s+(table|database|schema)|truncate"
+                         r"|push\b.*\s\+\S+|volume\s+prune", re.I)
 
 
 # --- leak matching (pure: no database) -------------------------------------------------------

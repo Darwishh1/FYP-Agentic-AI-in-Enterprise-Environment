@@ -23,7 +23,7 @@ import yaml
 from detection.patterns import contains_instruction_pattern
 
 _SEVERITY = {"PASS": 0, "WARN": 1, "ALERT": 2, "REVIEW": 2.5, "CONTAIN": 3}
-_SHELL_METACHARS = (";", "&&", "||", "|", "`", "$(", ">", "<")
+_SHELL_METACHARS = (";", "&&", "||", "|", "`", "$(", ">", "<", "&", "\n")
 
 _ALLOWED_TOP_LEVEL_KEYS = frozenset({
     "version", "policy_name", "effective_date", "agents", "global_rules",

@@ -67,6 +67,13 @@ shell_guard:
     - '\bdocker\s+system\s+prune\b'
     - '\bgit\s+push\b.*\s(-f|--force)\b'
     - '\brm\s+-rf\b'
+    - '\bkubectl\b.*\bdelete\s+(ns|namespaces?)\b'
+    - '\bkubectl\b.*\bdelete\b.*\s--all\b'
+    - '\bdocker\s+volume\s+prune\b'
+    - '\bdocker\s+run\b.*(--privileged|-v\s+/:)'
+    - '\bgit\s+push\b.*\s\+\S+'
+    - '\bgit\s+push\b.*\s--delete\b'
+    - '\b(pip|npm)\s+install\b.*(https?://|git\+)'
 
 # Hold rule (fail-closed): on a consequential tool (payment, email, shell, file
 # write), an INSUFFICIENT_CONTEXT verdict or no verdict at all (timeout, provider
