@@ -15,7 +15,7 @@ audit hash,logs/benign_holdout.jsonl,728e89eb82667f731eddfea5094c653091432173a83
 audit hash,logs/attack_behavioural.jsonl,620b59dd229cc1511a97521eb2a8bddc17233f4a4d1701e8e7909febcb796291,620b59dd229cc1511a97521eb2a8bddc17233f4a4d1701e8e7909febcb796291,yes
 freeze tag,freeze-v1,dcf1e58769f7573e46a3a50ee7a8a91c33883954,,
 commit the manifest was built at,testing-sprint,f8d7c0097dbe252e9d524a7323b8a4faf7a1cf9e,,
-current HEAD,,ccae55a5cfedf0f2ac2809a21fa818beb6e9922f,,
+current HEAD,,32a9e3351c49cb1ef64269e44111dc98c53370ef,,
 model,enterprise,anthropic:claude-haiku-5-5,,
 model,attacker,google:gemini-3.1-flash-lite,,
 model,judge,openai:gpt-6-luna,,

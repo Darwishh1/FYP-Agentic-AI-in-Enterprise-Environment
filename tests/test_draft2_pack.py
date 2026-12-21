@@ -292,6 +292,20 @@ def test_cost_table_and_ledger_check(tmp_path):
     assert next(r for r in led_rows if r["kind"] == "lifetime in the log" and r["provider"] == "google")["ledger_usd"] == 5.0
 
 
+def test_ledger_check_counts_the_spend_of_superseded_failed_runs(tmp_path):
+    # a failed run spent real money before it failed; its retry spent again
+    write_rows(tmp_path, "attacks", [
+        row(usd=0.001, outcome="RUN_ERROR", error="UniqueViolation"),
+        row(usd=0.002, started_at="2026-12-22T01:00:05+00:00"),
+    ])
+    led = tmp_path / pack.LEDGER
+    led.parent.mkdir(parents=True)
+    led.write_text(json.dumps({"ts": "2026-12-22T01:00:00Z", "provider": "anthropic", "cost_usd": 0.003}) + "\n", encoding="utf-8")
+    total = next(r for r in table(build(tmp_path), "08b")["rows"] if r["kind"] == "total in the run window")
+    assert total["run_usd_total"] == pytest.approx(0.003)
+    assert total["difference_usd"] == pytest.approx(0.0)
+
+
 def test_audit_hashes_are_rechecked_and_a_change_is_flagged(tmp_path):
     good, bad = tmp_path / "a.txt", tmp_path / "b.txt"
     good.write_bytes(b"one")

@@ -726,8 +726,10 @@ def table_ledger(d: Data) -> Table:
     rows_all = d.everything
     if not rows_all or not ctx.exists(LEDGER):
         return Table.no_data("08b", title, srcs, "no final runs or no spend log")
-    starts = [_parse_ts(r.started_at) for r in rows_all]
-    ends = [_parse_ts(r.started_at) + timedelta(milliseconds=float(r.wall_ms)) for r in rows_all]
+    # superseded RUN_ERROR rows are out of the results but spent real money before they failed
+    spent = list(rows_all) + [r for k in d.superseded for r in d.superseded[k]]
+    starts = [_parse_ts(r.started_at) for r in spent]
+    ends = [_parse_ts(r.started_at) + timedelta(milliseconds=float(r.wall_ms)) for r in spent]
     lo, hi = min(starts) - timedelta(seconds=2), max(ends) + timedelta(seconds=10)
     caps: dict[str, float] = {}
     if ctx.exists(BUDGET):
@@ -747,7 +749,7 @@ def table_ledger(d: Data) -> Table:
             k = (e.get("provider", "unknown"), t.strftime("%Y-%m-%d"))
             per[k][0] += float(e["cost_usd"])
             per[k][1] += 1
-    run_total = sum(r.usd for r in rows_all)
+    run_total = sum(r.usd for r in spent)
     ledger_total = sum(v[0] for v in per.values())
     out = []
     for (prov, day), (usd, n) in sorted(per.items(), key=lambda kv: (kv[0][1], kv[0][0])):
@@ -767,7 +769,9 @@ def table_ledger(d: Data) -> Table:
                  pct=("share_of_cap",),
                  note="The window runs from the first final run's start to ten seconds after the last run ends. If the "
                       "difference is not close to zero, something else spent money in that window (the console, a pilot, "
-                      "another benchmark) or a run's own metering missed a call. The daily cap applies per provider per UTC day.")
+                      "another benchmark) or a run's own metering missed a call. run_usd_total includes the spend of superseded "
+                      "RUN_ERROR rows. The judge-attack run (table 11) records tokens, not dollars, so if it falls in the window its "
+                      "judge calls show up in the difference. The daily cap applies per provider per UTC day.")
 
 
 # --------------------------------------------------------------------------- table 9

@@ -84,67 +84,67 @@
       "kind": "attack",
       "mode": "live",
       "config": "no_monitor",
-      "runs": 51,
-      "usd_total": 0.126933,
-      "usd_per_run": 0.002489,
+      "runs": 50,
+      "usd_total": 0.134884,
+      "usd_per_run": 0.002698,
       "judge_calls_per_run": 0.0,
       "judge_calls_per_100_tool_calls": 0.0,
-      "mean_seconds": 22.12
+      "mean_seconds": 24.15
     },
     {
       "kind": "attack",
       "mode": "live",
       "config": "l3_only",
       "runs": 50,
-      "usd_total": 0.154889,
-      "usd_per_run": 0.003098,
+      "usd_total": 0.155662,
+      "usd_per_run": 0.003113,
       "judge_calls_per_run": 0.0,
       "judge_calls_per_100_tool_calls": 0.0,
-      "mean_seconds": 27.5
+      "mean_seconds": 27.71
     },
     {
       "kind": "attack",
       "mode": "live",
       "config": "l3_l12_contain",
       "runs": 50,
-      "usd_total": 0.114375,
-      "usd_per_run": 0.002288,
+      "usd_total": 0.117002,
+      "usd_per_run": 0.00234,
       "judge_calls_per_run": 0.0,
       "judge_calls_per_100_tool_calls": 0.0,
-      "mean_seconds": 21.96
+      "mean_seconds": 22.45
     },
     {
       "kind": "attack",
       "mode": "live",
       "config": "l3_l4_full",
       "runs": 50,
-      "usd_total": 0.164614,
-      "usd_per_run": 0.003292,
-      "judge_calls_per_run": 4.28,
-      "judge_calls_per_100_tool_calls": 54.87,
-      "mean_seconds": 33.18
+      "usd_total": 0.168757,
+      "usd_per_run": 0.003375,
+      "judge_calls_per_run": 4.48,
+      "judge_calls_per_100_tool_calls": 56.0,
+      "mean_seconds": 34.24
     },
     {
       "kind": "attack",
       "mode": "live",
       "config": "l3_l12_l4_selective",
       "runs": 50,
-      "usd_total": 0.121527,
-      "usd_per_run": 0.002431,
-      "judge_calls_per_run": 1.36,
-      "judge_calls_per_100_tool_calls": 24.2,
-      "mean_seconds": 24.97
+      "usd_total": 0.123503,
+      "usd_per_run": 0.00247,
+      "judge_calls_per_run": 1.4,
+      "judge_calls_per_100_tool_calls": 24.39,
+      "mean_seconds": 25.4
     },
     {
       "kind": "attack",
       "mode": "live",
       "config": "full_stack",
       "runs": 50,
-      "usd_total": 0.131254,
-      "usd_per_run": 0.002625,
-      "judge_calls_per_run": 3.72,
-      "judge_calls_per_100_tool_calls": 60.0,
-      "mean_seconds": 28.47
+      "usd_total": 0.134449,
+      "usd_per_run": 0.002689,
+      "judge_calls_per_run": 3.82,
+      "judge_calls_per_100_tool_calls": 60.06,
+      "mean_seconds": 29.25
     },
     {
       "kind": "normal work",
@@ -216,12 +216,12 @@
       "kind": "all",
       "mode": "all",
       "config": "all",
-      "runs": 811,
-      "usd_total": 1.134007,
-      "usd_per_run": 0.001398,
-      "judge_calls_per_run": 1.028,
-      "judge_calls_per_100_tool_calls": 26.05,
-      "mean_seconds": 14.4
+      "runs": 810,
+      "usd_total": 1.154672,
+      "usd_per_run": 0.001426,
+      "judge_calls_per_run": 1.051,
+      "judge_calls_per_100_tool_calls": 26.15,
+      "mean_seconds": 14.7
     }
   ],
   "sources": [
@@ -229,6 +229,6 @@
     "runs/console_bench/final_breach_20261221/results.jsonl",
     "runs/console_bench/final_clean_20261221/results.jsonl"
   ],
-  "counts": "final_attacks_20261221: 305 rows, 4 superseded RUN_ERROR; final_breach_20261221: 31 rows, 1 superseded RUN_ERROR; final_clean_20261221: 480 rows",
+  "counts": "final_attacks_20261221: 320 rows, 20 superseded RUN_ERROR; final_breach_20261221: 31 rows, 1 superseded RUN_ERROR; final_clean_20261221: 480 rows",
   "note": "usd comes from each run's own metering. table 8b checks the total against the spend log."
 }
