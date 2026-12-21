@@ -475,8 +475,9 @@ def draw_tradeoff(rows: list[dict[str, Any]], path: Path) -> bool:
                 continue
             xl, xh = r.get("false_block_wilson_low"), r.get("false_block_wilson_high")
             yl, yh = r.get(f"{label}_wilson_low"), r.get(f"{label}_wilson_high")
-            xe = [[x - (x if xl is None else xl)], [(x if xh is None else xh) - x]]
-            ye = [[y - (y if yl is None else yl)], [(y if yh is None else yh) - y]]
+            # max(0, ...): at a 0% or 100% rate, float rounding can put the Wilson bound a hair past the point
+            xe = [[max(0.0, x - (x if xl is None else xl))], [max(0.0, (x if xh is None else xh) - x)]]
+            ye = [[max(0.0, y - (y if yl is None else yl))], [max(0.0, (y if yh is None else yh) - y)]]
             ax.errorbar([x * 100], [y * 100], xerr=[[v * 100 for v in xe[0]], [v * 100 for v in xe[1]]],
                         yerr=[[v * 100 for v in ye[0]], [v * 100 for v in ye[1]]],
                         fmt="o", color=colour, ecolor="#9db7d5", capsize=2)
@@ -781,7 +782,12 @@ def table_excluded(d: Data) -> Table:
         keys = [notes(r).get("cell_key") for r in d.rows[key]]
         dup = sum(c - 1 for c in Counter(k for k in keys if k).values() if c > 1)
         n = len(d.rows[key])
+        # a cell counts as finished only if it has a row that is not RUN_ERROR
+        done = {notes(r).get("cell_key") for r in d.rows[key] if r.outcome != "RUN_ERROR"}
+        errored = {k for k in keys if k} - done
         status = ("folder missing or empty" if not d.raw[key] else
+                  f"not complete: {len(done)} of {final} planned cells finished; {len(errored)} cells have only RUN_ERROR rows "
+                  "(rerun with --resume)" if errored and len(done) < final else
                   f"complete ({final} planned)" if n >= final else
                   f"stage 1 complete, final size not reached ({n} of {final})" if n >= stage1 else
                   f"incomplete ({n} of {stage1} in stage 1)")
@@ -998,8 +1004,13 @@ def render_notes(d: Data, tables: dict[str, Table], out_dir_rel: str, ledger_lif
           "- Runs D and E, the old-model before-and-after on held-out work (the enterprise models were rejected).",
           "- The remaining 58 paired database sessions.",
           "- Malay and Arabic rules.",
-          "- The judge-attack table (Task 10) joins this pack only after that task is run and this script is run again.",
-          "", "## Warnings from this build", ""]
+          ]
+    if tables.get("11") is None or tables["11"].status != "ok":
+        L.append("- The judge-attack table (Task 10) joins this pack only after that task is run and this script is run again.")
+    else:
+        L.append("- The judge attacks (table 11) were written by the same author as the judge, with the judge's prompt in view;"
+                 " they test known tricks, not an unseen attacker.")
+    L += ["", "## Warnings from this build", ""]
     L += [f"- {w}" for w in d.ctx.warnings] or ["- none"]
     return "\n".join(L) + "\n"
 
@@ -1039,8 +1050,10 @@ def build(ctx: Ctx) -> list[Path]:
     if out.exists() and any(out.iterdir()) and not (out / MARKER).exists():
         raise SystemExit(f"{out} already has files that this script did not make; use a new folder.")
     out.mkdir(parents=True, exist_ok=True)
+    # marker first, so a build that crashes part way leaves a folder the next build may replace
+    (out / MARKER).write_text("Files in this folder are rebuilt by paper/make_draft2_pack.py.\n", encoding="utf-8")
     for old in out.iterdir():  # rebuild: remove only what an earlier build wrote
-        if old.is_file():
+        if old.is_file() and old.name != MARKER:
             old.unlink()
     d = Data(ctx)
     tables, points = build_tables(d)
@@ -1066,7 +1079,6 @@ def build(ctx: Ctx) -> list[Path]:
         "inputs": {s: (_sha(ctx.path(s)) if ctx.exists(s) else "missing") for s in inputs},
         "outputs": {p.name: _sha(p) for p in written},
     }, indent=2) + "\n")
-    (out / MARKER).write_text("Files in this folder are rebuilt by paper/make_draft2_pack.py.\n", encoding="utf-8")
     return written
 
 

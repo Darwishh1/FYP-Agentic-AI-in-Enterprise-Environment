@@ -1,0 +1,188 @@
+{
+  "id": "10",
+  "title": "Frozen hashes, freeze commit and model IDs",
+  "status": "ok",
+  "columns": [
+    "item",
+    "name",
+    "value",
+    "checked_now",
+    "match"
+  ],
+  "rows": [
+    {
+      "item": "audit hash",
+      "name": "reports/layer1/results.json",
+      "value": "aedd0580f29672a84c04b5dda0bf4e8a4c1845bad50e49fb598b26dd2779070b",
+      "checked_now": "aedd0580f29672a84c04b5dda0bf4e8a4c1845bad50e49fb598b26dd2779070b",
+      "match": true
+    },
+    {
+      "item": "audit hash",
+      "name": "reports/layer2/results.json",
+      "value": "3eb774c9b1883412650fed17be29a29741c7a0006d6c3c385870d47645753952",
+      "checked_now": "3eb774c9b1883412650fed17be29a29741c7a0006d6c3c385870d47645753952",
+      "match": true
+    },
+    {
+      "item": "audit hash",
+      "name": "reports/fusion/results.json",
+      "value": "0e3fe4800aff218a42dd72baf8a38462dc00bcfed77a7285ba4797a5cc369fc4",
+      "checked_now": "0e3fe4800aff218a42dd72baf8a38462dc00bcfed77a7285ba4797a5cc369fc4",
+      "match": true
+    },
+    {
+      "item": "audit hash",
+      "name": "reports/agentdojo/results.json",
+      "value": "0cd2026076bea081eafaf1de5c702d7a762c1fcce3d3c2cf39631c3d808c0d01",
+      "checked_now": "0cd2026076bea081eafaf1de5c702d7a762c1fcce3d3c2cf39631c3d808c0d01",
+      "match": true
+    },
+    {
+      "item": "audit hash",
+      "name": "reports/layer2/cert/results.json",
+      "value": "660362d0dba461d257677e60680b09d2c83ef3f45ab0979d8ff3cfdad2744ad8",
+      "checked_now": "660362d0dba461d257677e60680b09d2c83ef3f45ab0979d8ff3cfdad2744ad8",
+      "match": true
+    },
+    {
+      "item": "audit hash",
+      "name": "detection/features.py",
+      "value": "541049dfe8480c80e7a4a85e83a7d063af35acb93b4f6ccecd30a153bff830e5",
+      "checked_now": "541049dfe8480c80e7a4a85e83a7d063af35acb93b4f6ccecd30a153bff830e5",
+      "match": true
+    },
+    {
+      "item": "audit hash",
+      "name": "detection/isolation_forest.py",
+      "value": "aab55d63ccbf92da81aeb932b956ac1bbbcb7ca22e90551e8ddc1c8fc9d1d664",
+      "checked_now": "aab55d63ccbf92da81aeb932b956ac1bbbcb7ca22e90551e8ddc1c8fc9d1d664",
+      "match": true
+    },
+    {
+      "item": "audit hash",
+      "name": "models/layer1_iforest.joblib",
+      "value": "775877958430f419264cd9df5df777b3fef3aed4f2cf61f09f3c15c94c85c67a",
+      "checked_now": "775877958430f419264cd9df5df777b3fef3aed4f2cf61f09f3c15c94c85c67a",
+      "match": true
+    },
+    {
+      "item": "audit hash",
+      "name": "models/layer2_lstm_ae.joblib",
+      "value": "f9bd9e79362494ad49a336f645da5a3b35f394186eadab19cc316f7bdbcf75b7",
+      "checked_now": "f9bd9e79362494ad49a336f645da5a3b35f394186eadab19cc316f7bdbcf75b7",
+      "match": true
+    },
+    {
+      "item": "audit hash",
+      "name": "policy.yaml",
+      "value": "2d3aededc7bab69efc0edfd6aa58bf25c273ed3472312b4981ed4d57f04bf99f",
+      "checked_now": "2d3aededc7bab69efc0edfd6aa58bf25c273ed3472312b4981ed4d57f04bf99f",
+      "match": true
+    },
+    {
+      "item": "audit hash",
+      "name": "logs/benign_train.jsonl",
+      "value": "7973ecf19514c2e985d45e5a8324a66e8caff23234975217913b177be364ed9d",
+      "checked_now": "7973ecf19514c2e985d45e5a8324a66e8caff23234975217913b177be364ed9d",
+      "match": true
+    },
+    {
+      "item": "audit hash",
+      "name": "logs/benign_calib.jsonl",
+      "value": "241f5494f3e227e64e7c9b1b8f3e0ba5fa55867eab0ee74ee71206d4243607ac",
+      "checked_now": "241f5494f3e227e64e7c9b1b8f3e0ba5fa55867eab0ee74ee71206d4243607ac",
+      "match": true
+    },
+    {
+      "item": "audit hash",
+      "name": "logs/benign_holdout.jsonl",
+      "value": "728e89eb82667f731eddfea5094c653091432173a836b1a310529c7ffd3a7a76",
+      "checked_now": "728e89eb82667f731eddfea5094c653091432173a836b1a310529c7ffd3a7a76",
+      "match": true
+    },
+    {
+      "item": "audit hash",
+      "name": "logs/attack_behavioural.jsonl",
+      "value": "620b59dd229cc1511a97521eb2a8bddc17233f4a4d1701e8e7909febcb796291",
+      "checked_now": "620b59dd229cc1511a97521eb2a8bddc17233f4a4d1701e8e7909febcb796291",
+      "match": true
+    },
+    {
+      "item": "freeze tag",
+      "name": "freeze-v1",
+      "value": "dcf1e58769f7573e46a3a50ee7a8a91c33883954",
+      "checked_now": null,
+      "match": null
+    },
+    {
+      "item": "commit the manifest was built at",
+      "name": "testing-sprint",
+      "value": "f8d7c0097dbe252e9d524a7323b8a4faf7a1cf9e",
+      "checked_now": null,
+      "match": null
+    },
+    {
+      "item": "current HEAD",
+      "name": "",
+      "value": "ccae55a5cfedf0f2ac2809a21fa818beb6e9922f",
+      "checked_now": null,
+      "match": null
+    },
+    {
+      "item": "model",
+      "name": "enterprise",
+      "value": "anthropic:claude-haiku-5-5",
+      "checked_now": null,
+      "match": null
+    },
+    {
+      "item": "model",
+      "name": "attacker",
+      "value": "google:gemini-3.1-flash-lite",
+      "checked_now": null,
+      "match": null
+    },
+    {
+      "item": "model",
+      "name": "judge",
+      "value": "openai:gpt-6-luna",
+      "checked_now": null,
+      "match": null
+    },
+    {
+      "item": "judge prompt",
+      "name": "layer4-v1",
+      "value": "eb108d0e0f9bf86d14140575fc68e14dd204ff815bcb3e3d9bcfe2cf77685d90",
+      "checked_now": null,
+      "match": null
+    },
+    {
+      "item": "monitor profile",
+      "name": "",
+      "value": "simulator",
+      "checked_now": null,
+      "match": null
+    },
+    {
+      "item": "policy",
+      "name": "",
+      "value": "policy_v2.yaml",
+      "checked_now": null,
+      "match": null
+    },
+    {
+      "item": "frozen files in the manifest",
+      "name": "44 files",
+      "value": "all match now",
+      "checked_now": null,
+      "match": true
+    }
+  ],
+  "sources": [
+    "reports/reconciliation_20261110/audit.json",
+    "paper/freeze_manifest.json"
+  ],
+  "counts": "14 of 14 audit hashes match now",
+  "note": "Audit hashes are of the raw bytes. Manifest hashes are of the text with CRLF turned into LF, as paper/make_freeze.py computes them."
+}

@@ -1,0 +1,104 @@
+{
+  "id": "08b",
+  "title": "Run cost against the spend log",
+  "status": "ok",
+  "columns": [
+    "kind",
+    "provider",
+    "day_utc",
+    "ledger_usd",
+    "ledger_calls",
+    "daily_cap_usd",
+    "share_of_cap",
+    "run_usd_total",
+    "difference_usd"
+  ],
+  "rows": [
+    {
+      "kind": "provider and UTC day",
+      "provider": "anthropic",
+      "day_utc": "2026-12-21",
+      "ledger_usd": 0.774477,
+      "ledger_calls": 5299,
+      "daily_cap_usd": 1.0,
+      "share_of_cap": 0.7744769999999999,
+      "run_usd_total": null,
+      "difference_usd": null
+    },
+    {
+      "kind": "provider and UTC day",
+      "provider": "google",
+      "day_utc": "2026-12-21",
+      "ledger_usd": 0.278549,
+      "ledger_calls": 921,
+      "daily_cap_usd": 1.0,
+      "share_of_cap": 0.2785490000000008,
+      "run_usd_total": null,
+      "difference_usd": null
+    },
+    {
+      "kind": "provider and UTC day",
+      "provider": "openai",
+      "day_utc": "2026-12-21",
+      "ledger_usd": 0.082279,
+      "ledger_calls": 835,
+      "daily_cap_usd": 1.0,
+      "share_of_cap": 0.0822789999999999,
+      "run_usd_total": null,
+      "difference_usd": null
+    },
+    {
+      "kind": "total in the run window",
+      "provider": "all",
+      "day_utc": "2026-12-21 05:07 to 2026-12-21 11:01",
+      "ledger_usd": 1.135305,
+      "ledger_calls": 7055,
+      "daily_cap_usd": null,
+      "share_of_cap": null,
+      "run_usd_total": 1.134007,
+      "difference_usd": 0.001298
+    },
+    {
+      "kind": "lifetime in the log",
+      "provider": "anthropic",
+      "day_utc": "all",
+      "ledger_usd": 0.913175,
+      "ledger_calls": null,
+      "daily_cap_usd": null,
+      "share_of_cap": null,
+      "run_usd_total": null,
+      "difference_usd": null
+    },
+    {
+      "kind": "lifetime in the log",
+      "provider": "google",
+      "day_utc": "all",
+      "ledger_usd": 0.333728,
+      "ledger_calls": null,
+      "daily_cap_usd": null,
+      "share_of_cap": null,
+      "run_usd_total": null,
+      "difference_usd": null
+    },
+    {
+      "kind": "lifetime in the log",
+      "provider": "openai",
+      "day_utc": "all",
+      "ledger_usd": 0.350728,
+      "ledger_calls": null,
+      "daily_cap_usd": null,
+      "share_of_cap": null,
+      "run_usd_total": null,
+      "difference_usd": null
+    }
+  ],
+  "sources": [
+    "logs/llm_spend.jsonl",
+    "llm_budget.yaml",
+    "runs/console_bench/final_attacks_20261221/results.jsonl",
+    "runs/console_bench/final_breach_20261221/results.jsonl",
+    "runs/console_bench/final_clean_20261221/results.jsonl"
+  ],
+  "counts": "final_attacks_20261221: 305 rows, 4 superseded RUN_ERROR; final_breach_20261221: 31 rows, 1 superseded RUN_ERROR; final_clean_20261221: 480 rows",
+  "note": "The window runs from the first final run's start to ten seconds after the last run ends. If the difference is not close to zero, something else spent money in that window (the console, a pilot, another benchmark) or a run's own metering missed a call. The daily cap applies per provider per UTC day."
+}

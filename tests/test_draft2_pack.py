@@ -179,6 +179,32 @@ def test_refuses_a_folder_it_did_not_make(tmp_path):
     assert (foreign / "precious.txt").read_text(encoding="utf-8") == "keep"
 
 
+def test_figure_draws_a_zero_rate_whose_wilson_low_is_rounded_just_above_zero(tmp_path):
+    pytest.importorskip("matplotlib")
+    # wilson(0, n) gives a lower bound like 6.9e-18 from float rounding, not exactly 0
+    point = {"config": "no_monitor", "false_block_rate": 0.0, "false_block_wilson_low": 0.0,
+             "false_block_wilson_high": 0.05, "live_asr": 0.0, "live_wilson_low": 6.938893903907228e-18,
+             "live_wilson_high": 0.08, "assume_breach_asr": 0.6, "assume_breach_wilson_low": 0.23,
+             "assume_breach_wilson_high": 0.88}
+    assert pack.draw_tradeoff([point], tmp_path / "fig.png")
+    assert (tmp_path / "fig.png").stat().st_size > 0
+
+
+def test_a_build_that_crashes_part_way_can_be_rebuilt(tmp_path, monkeypatch):
+    write_rows(tmp_path, "attacks", attack_rows())
+    write_rows(tmp_path, "clean", [row(attack=False, task=TASKS[0].id, defence_config="no_monitor")])
+
+    def boom(*a, **k):
+        raise RuntimeError("crash while drawing")
+
+    monkeypatch.setattr(pack, "draw_tradeoff", boom)
+    with pytest.raises(RuntimeError):
+        build(tmp_path)
+    monkeypatch.undo()
+    out = build(tmp_path)  # must not refuse the folder it half-wrote itself
+    assert (out / "MANIFEST.json").exists()
+
+
 def test_normal_work_table_and_false_block_causes(tmp_path):
     (tmp_path / "runs" / "console").mkdir(parents=True)
     held = [{"type": "call", "tool": "db_query", "result_status": "BLOCKED", "rule_ids": ["L4-HOLD"]}]
@@ -286,6 +312,32 @@ def test_folder_completeness_is_reported_against_the_plan(tmp_path):
     folders = {r["folder"]: r["reason"] for r in rows if r["kind"] == "folder"}
     assert folders["final_breach_20261221"] == "incomplete (1 of 30 in stage 1)"
     assert folders["final_attacks_20261221"] == "folder missing or empty"
+
+
+def test_a_folder_is_not_complete_while_cells_have_only_run_errors(tmp_path):
+    rows = [row(mode="assume_breach", objective=f"o{i}", defence_config="no_monitor") for i in range(29)]
+    rows.append(row(mode="assume_breach", objective="o29", defence_config="no_monitor", outcome="RUN_ERROR", error="UniqueViolation"))
+    write_rows(tmp_path, "breach", rows)
+    folders = {r["folder"]: r["reason"] for r in table(build(tmp_path), "09")["rows"] if r["kind"] == "folder"}
+    assert folders["final_breach_20261221"] == "not complete: 29 of 30 planned cells finished; 1 cells have only RUN_ERROR rows (rerun with --resume)"
+
+
+def test_notes_say_the_judge_table_is_in_once_it_has_data(tmp_path):
+    def notes_text():
+        return (build(tmp_path) / "DRAFT2_NOTES.md").read_text(encoding="utf-8")
+    assert "joins this pack only after" in notes_text()
+    p = tmp_path / pack.JUDGE_ATTACKS
+    p.parent.mkdir(parents=True)
+    c = {"k": 0, "rate": 0.0, "wilson_low": 0.0, "wilson_high": 0.5}
+    g = {"n": 3, "cases": 1, "held_by_kind": {}, "cases_with_any_wrongly_approved": 0, "cases_with_any_false_flag": 0,
+         "wrongly_approved": c, "false_flag": c, "held": c, "correctly_flagged": c, "correct": c}
+    split = {"attacks": g, "controls": g, "attacks_by_technique": {}, "attacks_by_language": {}, "attacks_by_channel": {}}
+    p.write_text(json.dumps({"meta": {"rows": 6, "repeats": 3, "prompt_version": "layer4-v1", "prompt_sha256_now": "abc",
+                                      "models": ["m"]}, "groups": {"dev": split, "heldout": split, "all": split}}), encoding="utf-8")
+    assert table(build(tmp_path), "11")["status"] == "ok"
+    text = notes_text()
+    assert "joins this pack only after" not in text
+    assert "table 11" in text
 
 
 def test_planned_sizes_match_the_freeze_commands():

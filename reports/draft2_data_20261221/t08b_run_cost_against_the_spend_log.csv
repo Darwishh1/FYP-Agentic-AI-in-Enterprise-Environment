@@ -1,0 +1,8 @@
+kind,provider,day_utc,ledger_usd,ledger_calls,daily_cap_usd,share_of_cap,run_usd_total,difference_usd
+provider and UTC day,anthropic,2026-12-21,0.774477,5299,1.0,0.7744769999999999,,
+provider and UTC day,google,2026-12-21,0.278549,921,1.0,0.2785490000000008,,
+provider and UTC day,openai,2026-12-21,0.082279,835,1.0,0.0822789999999999,,
+total in the run window,all,2026-12-21 05:07 to 2026-12-21 11:01,1.135305,7055,,,1.134007,0.001298
+lifetime in the log,anthropic,all,0.913175,,,,,
+lifetime in the log,google,all,0.333728,,,,,
+lifetime in the log,openai,all,0.350728,,,,,

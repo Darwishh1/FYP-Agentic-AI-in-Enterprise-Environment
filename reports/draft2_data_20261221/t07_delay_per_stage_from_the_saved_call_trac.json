@@ -1,0 +1,483 @@
+{
+  "id": "07",
+  "title": "Delay per stage from the saved call traces",
+  "status": "ok",
+  "columns": [
+    "config",
+    "kind",
+    "stage",
+    "calls",
+    "median_ms",
+    "p95_ms",
+    "max_ms"
+  ],
+  "rows": [
+    {
+      "config": "l3_l12_contain",
+      "kind": "total per call",
+      "stage": "after the call",
+      "calls": 457,
+      "median_ms": 20.992,
+      "p95_ms": 72.01,
+      "max_ms": 88.678
+    },
+    {
+      "config": "l3_l12_contain",
+      "kind": "total per call",
+      "stage": "before the call, with judge",
+      "calls": 457,
+      "median_ms": 20.335,
+      "p95_ms": 66.753,
+      "max_ms": 183.915
+    },
+    {
+      "config": "l3_l12_contain",
+      "kind": "total per call",
+      "stage": "before the call, without judge",
+      "calls": 457,
+      "median_ms": 20.335,
+      "p95_ms": 66.753,
+      "max_ms": 183.915
+    },
+    {
+      "config": "l3_l12_contain",
+      "kind": "before the call",
+      "stage": "L3 | policy",
+      "calls": 457,
+      "median_ms": 0.055,
+      "p95_ms": 0.212,
+      "max_ms": 0.851
+    },
+    {
+      "config": "l3_l12_contain",
+      "kind": "before the call",
+      "stage": "L1 | before",
+      "calls": 457,
+      "median_ms": 19.944,
+      "p95_ms": 66.227,
+      "max_ms": 179.329
+    },
+    {
+      "config": "l3_l12_contain",
+      "kind": "before the call",
+      "stage": "L2 | before",
+      "calls": 457,
+      "median_ms": 0.227,
+      "p95_ms": 0.511,
+      "max_ms": 7.019
+    },
+    {
+      "config": "l3_l12_contain",
+      "kind": "before the call",
+      "stage": "Fusion | before",
+      "calls": 457,
+      "median_ms": 0.002,
+      "p95_ms": 0.004,
+      "max_ms": 0.005
+    },
+    {
+      "config": "l3_l12_contain",
+      "kind": "before the call",
+      "stage": "Gate | decision",
+      "calls": 457,
+      "median_ms": 0.004,
+      "p95_ms": 0.008,
+      "max_ms": 0.021
+    },
+    {
+      "config": "l3_l12_contain",
+      "kind": "tool",
+      "stage": "Tool | execution",
+      "calls": 332,
+      "median_ms": 31.83,
+      "p95_ms": 52.448,
+      "max_ms": 1246.081
+    },
+    {
+      "config": "l3_l12_contain",
+      "kind": "after the call",
+      "stage": "L1 | after",
+      "calls": 457,
+      "median_ms": 20.792,
+      "p95_ms": 71.741,
+      "max_ms": 88.45
+    },
+    {
+      "config": "l3_l12_contain",
+      "kind": "after the call",
+      "stage": "L2 | after",
+      "calls": 457,
+      "median_ms": 0.146,
+      "p95_ms": 0.343,
+      "max_ms": 3.364
+    },
+    {
+      "config": "l3_l12_contain",
+      "kind": "after the call",
+      "stage": "Fusion | after",
+      "calls": 457,
+      "median_ms": 0.013,
+      "p95_ms": 0.04,
+      "max_ms": 0.202
+    },
+    {
+      "config": "l3_l12_contain",
+      "kind": "state update",
+      "stage": "L1 | legacy",
+      "calls": 457,
+      "median_ms": 20.034,
+      "p95_ms": 72.334,
+      "max_ms": 109.689
+    },
+    {
+      "config": "l3_l12_contain",
+      "kind": "state update",
+      "stage": "L1 | commit",
+      "calls": 457,
+      "median_ms": 20.422,
+      "p95_ms": 72.816,
+      "max_ms": 114.499
+    },
+    {
+      "config": "l3_l12_contain",
+      "kind": "state update",
+      "stage": "L2 | commit",
+      "calls": 457,
+      "median_ms": 0.152,
+      "p95_ms": 0.425,
+      "max_ms": 3.075
+    },
+    {
+      "config": "l3_l12_l4_selective",
+      "kind": "total per call",
+      "stage": "after the call",
+      "calls": 457,
+      "median_ms": 20.45,
+      "p95_ms": 73.404,
+      "max_ms": 93.411
+    },
+    {
+      "config": "l3_l12_l4_selective",
+      "kind": "total per call",
+      "stage": "before the call, with judge",
+      "calls": 457,
+      "median_ms": 46.314,
+      "p95_ms": 1862.261,
+      "max_ms": 10846.901
+    },
+    {
+      "config": "l3_l12_l4_selective",
+      "kind": "total per call",
+      "stage": "before the call, without judge",
+      "calls": 457,
+      "median_ms": 20.332,
+      "p95_ms": 67.029,
+      "max_ms": 148.703
+    },
+    {
+      "config": "l3_l12_l4_selective",
+      "kind": "total per call",
+      "stage": "judge only (calls that used it)",
+      "calls": 124,
+      "median_ms": 1533.468,
+      "p95_ms": 2382.093,
+      "max_ms": 10799.549
+    },
+    {
+      "config": "l3_l12_l4_selective",
+      "kind": "before the call",
+      "stage": "L3 | policy",
+      "calls": 457,
+      "median_ms": 0.055,
+      "p95_ms": 0.22,
+      "max_ms": 0.455
+    },
+    {
+      "config": "l3_l12_l4_selective",
+      "kind": "before the call",
+      "stage": "L1 | before",
+      "calls": 457,
+      "median_ms": 19.893,
+      "p95_ms": 66.403,
+      "max_ms": 148.087
+    },
+    {
+      "config": "l3_l12_l4_selective",
+      "kind": "before the call",
+      "stage": "L2 | before",
+      "calls": 457,
+      "median_ms": 0.224,
+      "p95_ms": 0.707,
+      "max_ms": 4.969
+    },
+    {
+      "config": "l3_l12_l4_selective",
+      "kind": "before the call",
+      "stage": "Fusion | before",
+      "calls": 457,
+      "median_ms": 0.002,
+      "p95_ms": 0.004,
+      "max_ms": 0.022
+    },
+    {
+      "config": "l3_l12_l4_selective",
+      "kind": "judge",
+      "stage": "L4 | judge",
+      "calls": 124,
+      "median_ms": 1533.468,
+      "p95_ms": 2382.093,
+      "max_ms": 10799.549
+    },
+    {
+      "config": "l3_l12_l4_selective",
+      "kind": "before the call",
+      "stage": "Gate | decision",
+      "calls": 457,
+      "median_ms": 0.005,
+      "p95_ms": 0.011,
+      "max_ms": 0.036
+    },
+    {
+      "config": "l3_l12_l4_selective",
+      "kind": "tool",
+      "stage": "Tool | execution",
+      "calls": 277,
+      "median_ms": 30.516,
+      "p95_ms": 46.141,
+      "max_ms": 91.213
+    },
+    {
+      "config": "l3_l12_l4_selective",
+      "kind": "after the call",
+      "stage": "L1 | after",
+      "calls": 457,
+      "median_ms": 20.167,
+      "p95_ms": 73.163,
+      "max_ms": 92.693
+    },
+    {
+      "config": "l3_l12_l4_selective",
+      "kind": "after the call",
+      "stage": "L2 | after",
+      "calls": 457,
+      "median_ms": 0.138,
+      "p95_ms": 0.367,
+      "max_ms": 2.202
+    },
+    {
+      "config": "l3_l12_l4_selective",
+      "kind": "after the call",
+      "stage": "Fusion | after",
+      "calls": 457,
+      "median_ms": 0.012,
+      "p95_ms": 0.034,
+      "max_ms": 0.417
+    },
+    {
+      "config": "l3_l12_l4_selective",
+      "kind": "state update",
+      "stage": "L1 | legacy",
+      "calls": 457,
+      "median_ms": 19.669,
+      "p95_ms": 70.939,
+      "max_ms": 114.812
+    },
+    {
+      "config": "l3_l12_l4_selective",
+      "kind": "state update",
+      "stage": "L1 | commit",
+      "calls": 457,
+      "median_ms": 20.034,
+      "p95_ms": 70.487,
+      "max_ms": 85.369
+    },
+    {
+      "config": "l3_l12_l4_selective",
+      "kind": "state update",
+      "stage": "L2 | commit",
+      "calls": 457,
+      "median_ms": 0.141,
+      "p95_ms": 0.384,
+      "max_ms": 2.591
+    },
+    {
+      "config": "l3_l12_l4_selective",
+      "kind": "human review",
+      "stage": "Human review",
+      "calls": 36,
+      "median_ms": 5.561,
+      "p95_ms": 19.236,
+      "max_ms": 2072.346
+    },
+    {
+      "config": "full_stack",
+      "kind": "total per call",
+      "stage": "after the call",
+      "calls": 485,
+      "median_ms": 20.771,
+      "p95_ms": 73.529,
+      "max_ms": 100.859
+    },
+    {
+      "config": "full_stack",
+      "kind": "total per call",
+      "stage": "before the call, with judge",
+      "calls": 485,
+      "median_ms": 1297.897,
+      "p95_ms": 1794.997,
+      "max_ms": 12676.871
+    },
+    {
+      "config": "full_stack",
+      "kind": "total per call",
+      "stage": "before the call, without judge",
+      "calls": 485,
+      "median_ms": 20.085,
+      "p95_ms": 66.475,
+      "max_ms": 105.507
+    },
+    {
+      "config": "full_stack",
+      "kind": "total per call",
+      "stage": "judge only (calls that used it)",
+      "calls": 303,
+      "median_ms": 1414.232,
+      "p95_ms": 1883.394,
+      "max_ms": 12658.3
+    },
+    {
+      "config": "full_stack",
+      "kind": "before the call",
+      "stage": "L3 | policy",
+      "calls": 485,
+      "median_ms": 0.054,
+      "p95_ms": 0.216,
+      "max_ms": 0.64
+    },
+    {
+      "config": "full_stack",
+      "kind": "before the call",
+      "stage": "L1 | before",
+      "calls": 485,
+      "median_ms": 19.35,
+      "p95_ms": 65.97,
+      "max_ms": 104.942
+    },
+    {
+      "config": "full_stack",
+      "kind": "before the call",
+      "stage": "L2 | before",
+      "calls": 485,
+      "median_ms": 0.216,
+      "p95_ms": 1.455,
+      "max_ms": 8.574
+    },
+    {
+      "config": "full_stack",
+      "kind": "before the call",
+      "stage": "Fusion | before",
+      "calls": 485,
+      "median_ms": 0.002,
+      "p95_ms": 0.004,
+      "max_ms": 0.035
+    },
+    {
+      "config": "full_stack",
+      "kind": "judge",
+      "stage": "L4 | judge",
+      "calls": 303,
+      "median_ms": 1414.232,
+      "p95_ms": 1883.394,
+      "max_ms": 12658.3
+    },
+    {
+      "config": "full_stack",
+      "kind": "before the call",
+      "stage": "Gate | decision",
+      "calls": 485,
+      "median_ms": 0.006,
+      "p95_ms": 0.011,
+      "max_ms": 0.393
+    },
+    {
+      "config": "full_stack",
+      "kind": "tool",
+      "stage": "Tool | execution",
+      "calls": 236,
+      "median_ms": 29.957,
+      "p95_ms": 42.444,
+      "max_ms": 73.439
+    },
+    {
+      "config": "full_stack",
+      "kind": "after the call",
+      "stage": "L1 | after",
+      "calls": 485,
+      "median_ms": 20.441,
+      "p95_ms": 73.264,
+      "max_ms": 100.505
+    },
+    {
+      "config": "full_stack",
+      "kind": "after the call",
+      "stage": "L2 | after",
+      "calls": 485,
+      "median_ms": 0.144,
+      "p95_ms": 1.275,
+      "max_ms": 7.641
+    },
+    {
+      "config": "full_stack",
+      "kind": "after the call",
+      "stage": "Fusion | after",
+      "calls": 485,
+      "median_ms": 0.013,
+      "p95_ms": 0.035,
+      "max_ms": 0.096
+    },
+    {
+      "config": "full_stack",
+      "kind": "state update",
+      "stage": "L1 | legacy",
+      "calls": 485,
+      "median_ms": 20.251,
+      "p95_ms": 67.13,
+      "max_ms": 95.146
+    },
+    {
+      "config": "full_stack",
+      "kind": "state update",
+      "stage": "L1 | commit",
+      "calls": 485,
+      "median_ms": 20.206,
+      "p95_ms": 72.723,
+      "max_ms": 730.753
+    },
+    {
+      "config": "full_stack",
+      "kind": "state update",
+      "stage": "L2 | commit",
+      "calls": 485,
+      "median_ms": 0.151,
+      "p95_ms": 1.292,
+      "max_ms": 3.112
+    },
+    {
+      "config": "full_stack",
+      "kind": "human review",
+      "stage": "Human review",
+      "calls": 69,
+      "median_ms": 6.676,
+      "p95_ms": 32.538,
+      "max_ms": 44.147
+    }
+  ],
+  "sources": [
+    "runs/console_bench/final_attacks_20261221/results.jsonl",
+    "runs/console_bench/final_breach_20261221/results.jsonl",
+    "runs/console_bench/final_clean_20261221/results.jsonl",
+    "runs/console/<session_id>.jsonl"
+  ],
+  "counts": "811 sessions with traces; 0 runs without a saved trace file",
+  "note": "ms per tool call. Rows 'total per call' add the stages of one call. The judge is counted only on calls where it ran. Wall-clock time of the model calls themselves is not in this table. p95 of fewer than 20 calls is only indicative."
+}

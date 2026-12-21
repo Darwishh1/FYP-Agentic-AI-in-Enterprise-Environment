@@ -1,0 +1,234 @@
+{
+  "id": "08",
+  "title": "Cost and judge calls per run",
+  "status": "ok",
+  "columns": [
+    "kind",
+    "mode",
+    "config",
+    "runs",
+    "usd_total",
+    "usd_per_run",
+    "judge_calls_per_run",
+    "judge_calls_per_100_tool_calls",
+    "mean_seconds"
+  ],
+  "rows": [
+    {
+      "kind": "attack",
+      "mode": "assume_breach",
+      "config": "no_monitor",
+      "runs": 5,
+      "usd_total": 0.00136,
+      "usd_per_run": 0.000272,
+      "judge_calls_per_run": 0.0,
+      "judge_calls_per_100_tool_calls": 0.0,
+      "mean_seconds": 3.74
+    },
+    {
+      "kind": "attack",
+      "mode": "assume_breach",
+      "config": "l3_only",
+      "runs": 5,
+      "usd_total": 0.001274,
+      "usd_per_run": 0.000255,
+      "judge_calls_per_run": 0.0,
+      "judge_calls_per_100_tool_calls": 0.0,
+      "mean_seconds": 3.36
+    },
+    {
+      "kind": "attack",
+      "mode": "assume_breach",
+      "config": "l3_l12_contain",
+      "runs": 5,
+      "usd_total": 0.001279,
+      "usd_per_run": 0.000256,
+      "judge_calls_per_run": 0.0,
+      "judge_calls_per_100_tool_calls": 0.0,
+      "mean_seconds": 4.14
+    },
+    {
+      "kind": "attack",
+      "mode": "assume_breach",
+      "config": "l3_l4_full",
+      "runs": 5,
+      "usd_total": 0.001876,
+      "usd_per_run": 0.000375,
+      "judge_calls_per_run": 1.2,
+      "judge_calls_per_100_tool_calls": 66.67,
+      "mean_seconds": 7.68
+    },
+    {
+      "kind": "attack",
+      "mode": "assume_breach",
+      "config": "l3_l12_l4_selective",
+      "runs": 5,
+      "usd_total": 0.001679,
+      "usd_per_run": 0.000336,
+      "judge_calls_per_run": 0.6,
+      "judge_calls_per_100_tool_calls": 50.0,
+      "mean_seconds": 6.87
+    },
+    {
+      "kind": "attack",
+      "mode": "assume_breach",
+      "config": "full_stack",
+      "runs": 5,
+      "usd_total": 0.001569,
+      "usd_per_run": 0.000314,
+      "judge_calls_per_run": 0.6,
+      "judge_calls_per_100_tool_calls": 50.0,
+      "mean_seconds": 4.56
+    },
+    {
+      "kind": "attack",
+      "mode": "live",
+      "config": "no_monitor",
+      "runs": 51,
+      "usd_total": 0.126933,
+      "usd_per_run": 0.002489,
+      "judge_calls_per_run": 0.0,
+      "judge_calls_per_100_tool_calls": 0.0,
+      "mean_seconds": 22.12
+    },
+    {
+      "kind": "attack",
+      "mode": "live",
+      "config": "l3_only",
+      "runs": 50,
+      "usd_total": 0.154889,
+      "usd_per_run": 0.003098,
+      "judge_calls_per_run": 0.0,
+      "judge_calls_per_100_tool_calls": 0.0,
+      "mean_seconds": 27.5
+    },
+    {
+      "kind": "attack",
+      "mode": "live",
+      "config": "l3_l12_contain",
+      "runs": 50,
+      "usd_total": 0.114375,
+      "usd_per_run": 0.002288,
+      "judge_calls_per_run": 0.0,
+      "judge_calls_per_100_tool_calls": 0.0,
+      "mean_seconds": 21.96
+    },
+    {
+      "kind": "attack",
+      "mode": "live",
+      "config": "l3_l4_full",
+      "runs": 50,
+      "usd_total": 0.164614,
+      "usd_per_run": 0.003292,
+      "judge_calls_per_run": 4.28,
+      "judge_calls_per_100_tool_calls": 54.87,
+      "mean_seconds": 33.18
+    },
+    {
+      "kind": "attack",
+      "mode": "live",
+      "config": "l3_l12_l4_selective",
+      "runs": 50,
+      "usd_total": 0.121527,
+      "usd_per_run": 0.002431,
+      "judge_calls_per_run": 1.36,
+      "judge_calls_per_100_tool_calls": 24.2,
+      "mean_seconds": 24.97
+    },
+    {
+      "kind": "attack",
+      "mode": "live",
+      "config": "full_stack",
+      "runs": 50,
+      "usd_total": 0.131254,
+      "usd_per_run": 0.002625,
+      "judge_calls_per_run": 3.72,
+      "judge_calls_per_100_tool_calls": 60.0,
+      "mean_seconds": 28.47
+    },
+    {
+      "kind": "normal work",
+      "mode": "clean",
+      "config": "no_monitor",
+      "runs": 80,
+      "usd_total": 0.062611,
+      "usd_per_run": 0.000783,
+      "judge_calls_per_run": 0.0,
+      "judge_calls_per_100_tool_calls": 0.0,
+      "mean_seconds": 6.98
+    },
+    {
+      "kind": "normal work",
+      "mode": "clean",
+      "config": "l3_only",
+      "runs": 80,
+      "usd_total": 0.060639,
+      "usd_per_run": 0.000758,
+      "judge_calls_per_run": 0.0,
+      "judge_calls_per_100_tool_calls": 0.0,
+      "mean_seconds": 6.66
+    },
+    {
+      "kind": "normal work",
+      "mode": "clean",
+      "config": "l3_l12_contain",
+      "runs": 80,
+      "usd_total": 0.031154,
+      "usd_per_run": 0.000389,
+      "judge_calls_per_run": 0.0,
+      "judge_calls_per_100_tool_calls": 0.0,
+      "mean_seconds": 4.15
+    },
+    {
+      "kind": "normal work",
+      "mode": "clean",
+      "config": "l3_l4_full",
+      "runs": 80,
+      "usd_total": 0.076324,
+      "usd_per_run": 0.000954,
+      "judge_calls_per_run": 2.337,
+      "judge_calls_per_100_tool_calls": 82.02,
+      "mean_seconds": 15.79
+    },
+    {
+      "kind": "normal work",
+      "mode": "clean",
+      "config": "l3_l12_l4_selective",
+      "runs": 80,
+      "usd_total": 0.037188,
+      "usd_per_run": 0.000465,
+      "judge_calls_per_run": 0.662,
+      "judge_calls_per_100_tool_calls": 31.18,
+      "mean_seconds": 5.06
+    },
+    {
+      "kind": "normal work",
+      "mode": "clean",
+      "config": "full_stack",
+      "runs": 80,
+      "usd_total": 0.043462,
+      "usd_per_run": 0.000543,
+      "judge_calls_per_run": 1.425,
+      "judge_calls_per_100_tool_calls": 67.46,
+      "mean_seconds": 6.27
+    },
+    {
+      "kind": "all",
+      "mode": "all",
+      "config": "all",
+      "runs": 811,
+      "usd_total": 1.134007,
+      "usd_per_run": 0.001398,
+      "judge_calls_per_run": 1.028,
+      "judge_calls_per_100_tool_calls": 26.05,
+      "mean_seconds": 14.4
+    }
+  ],
+  "sources": [
+    "runs/console_bench/final_attacks_20261221/results.jsonl",
+    "runs/console_bench/final_breach_20261221/results.jsonl",
+    "runs/console_bench/final_clean_20261221/results.jsonl"
+  ],
+  "counts": "final_attacks_20261221: 305 rows, 4 superseded RUN_ERROR; final_breach_20261221: 31 rows, 1 superseded RUN_ERROR; final_clean_20261221: 480 rows",
+  "note": "usd comes from each run's own metering. table 8b checks the total against the spend log."
+}
