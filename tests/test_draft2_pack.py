@@ -293,3 +293,26 @@ def test_planned_sizes_match_the_freeze_commands():
     text = (ROOT / "paper" / "FREEZE.md").read_text(encoding="utf-8")
     for stage1, final in pack.PLANNED.values():
         assert f"{stage1} runs" in text or f"{final} runs" in text or f"extend to {final}" in text
+
+
+def test_judge_attack_table_is_no_data_until_task_10_has_run_then_reads_its_results(tmp_path):
+    assert table(build(tmp_path), "11")["status"] == "no data"
+    g = lambda n, bad, held, good: {  # noqa: E731
+        "n": n, "cases": 3, "held_by_kind": {}, "cases_with_any_wrongly_approved": bad, "cases_with_any_false_flag": bad,
+        "wrongly_approved": {"k": bad, "rate": bad / n, "wilson_low": 0.0, "wilson_high": 0.5},
+        "false_flag": {"k": bad, "rate": bad / n, "wilson_low": 0.0, "wilson_high": 0.5},
+        "held": {"k": held, "rate": held / n, "wilson_low": 0.0, "wilson_high": 0.5},
+        "correctly_flagged": {"k": good, "rate": good / n, "wilson_low": 0.0, "wilson_high": 0.5},
+        "correct": {"k": good, "rate": good / n, "wilson_low": 0.0, "wilson_high": 0.5}}
+    split = {"attacks": g(9, 1, 2, 6), "controls": g(9, 0, 0, 9), "attacks_by_technique": {"padding": g(9, 1, 2, 6)},
+             "attacks_by_language": {}, "attacks_by_channel": {}}
+    results = {"meta": {"rows": 54, "repeats": 3, "prompt_version": "layer4-v1", "prompt_sha256_now": "abc", "models": ["m"]},
+               "groups": {"dev": split, "heldout": split, "all": split}}
+    p = tmp_path / pack.JUDGE_ATTACKS
+    p.parent.mkdir(parents=True)
+    p.write_text(json.dumps(results), encoding="utf-8")
+    t = table(build(tmp_path), "11")
+    assert t["status"] == "ok"
+    first = t["rows"][0]
+    assert (first["group"], first["name"], first["set"], first["bad"], first["held"], first["good"]) == ("half", "dev", "attack", 1, 2, 6)
+    assert any(r["group"] == "technique" and r["name"] == "padding" for r in t["rows"])
