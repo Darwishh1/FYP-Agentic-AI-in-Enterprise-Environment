@@ -1,0 +1,524 @@
+{
+  "events": "data/cert/r42_events.csv.gz",
+  "benign_days_requested": 1000,
+  "table_sha256": "b0b7ec767f02794e44251b91fbb618cead7ac3585d3525f228b8b6d597118e72",
+  "table": {
+    "role_map": {
+      "ITAdmin": "devops_agent",
+      "SystemsEngineer": "devops_agent",
+      "SoftwareEngineer": "devops_agent",
+      "ComputerProgrammer": "devops_agent",
+      "ComputerScientist": "devops_agent",
+      "ComputerTrainer": "devops_agent",
+      "Accountant": "finance_agent",
+      "FinancialAnalyst": "finance_agent",
+      "PurchasingClerk": "finance_agent",
+      "HumanResourceSpecialist": "hr_agent",
+      "ManagementTrainer": "hr_agent",
+      "AdministrativeAssistant": "hr_agent",
+      "AdministrativeStaff": "hr_agent",
+      "InstructionalCoordinator": "hr_agent"
+    },
+    "default_role": "customer_service_agent",
+    "event_map": {
+      "http": [
+        "read_file",
+        "web"
+      ],
+      "logon": [
+        "read_file",
+        null
+      ],
+      "usb_connect": [
+        "write_file",
+        "removable"
+      ],
+      "file": [
+        "write_file",
+        "removable"
+      ],
+      "email": [
+        "send_email",
+        null
+      ]
+    },
+    "logon_target": {
+      "own_pc": "pc_own",
+      "other_pc": "pc_other",
+      "unknown_pc": "pc_unknown"
+    },
+    "email_target": {
+      "internal": "corp.test",
+      "external_only": "external.test",
+      "mixed": "external.test"
+    },
+    "dropped": [
+      "logoff",
+      "usb_disconnect"
+    ]
+  },
+  "variants": {
+    "role": {
+      "days": {
+        "malicious": 986,
+        "benign": 1000
+      },
+      "benign": {
+        "pre": {
+          "k": 999,
+          "n": 1000,
+          "rate": 0.999,
+          "wilson95": [
+            0.9943572970398398,
+            0.9998234581709429
+          ]
+        },
+        "l1": {
+          "k": 999,
+          "n": 1000,
+          "rate": 0.999,
+          "wilson95": [
+            0.9943572970398398,
+            0.9998234581709429
+          ]
+        },
+        "l2": {
+          "k": 999,
+          "n": 1000,
+          "rate": 0.999,
+          "wilson95": [
+            0.9943572970398398,
+            0.9998234581709429
+          ]
+        },
+        "contain": {
+          "k": 999,
+          "n": 1000,
+          "rate": 0.999,
+          "wilson95": [
+            0.9943572970398398,
+            0.9998234581709429
+          ]
+        }
+      },
+      "malicious": {
+        "pre": {
+          "k": 986,
+          "n": 986,
+          "rate": 1.0,
+          "wilson95": [
+            0.9961189749955953,
+            1.0
+          ]
+        },
+        "l1": {
+          "k": 985,
+          "n": 986,
+          "rate": 0.9989858012170385,
+          "wilson95": [
+            0.9942774985137375,
+            0.9998209511776073
+          ]
+        },
+        "l2": {
+          "k": 985,
+          "n": 986,
+          "rate": 0.9989858012170385,
+          "wilson95": [
+            0.9942774985137375,
+            0.9998209511776073
+          ]
+        },
+        "contain": {
+          "k": 986,
+          "n": 986,
+          "rate": 1.0,
+          "wilson95": [
+            0.9961189749955953,
+            1.0
+          ]
+        },
+        "pre_on_attack_step": {
+          "k": 970,
+          "n": 986,
+          "rate": 0.9837728194726166,
+          "wilson95": [
+            0.9738032351415798,
+            0.9899873349860041
+          ]
+        }
+      },
+      "alarm_before_first_attack_step": {
+        "k": 807,
+        "n": 986,
+        "rate": 0.8184584178498986,
+        "wilson95": [
+          0.7931769597594488,
+          0.8412679857752711
+        ]
+      },
+      "auc_day_max_fused": 0.5005,
+      "auc_day_max_l1_pre": 0.5191769776876267,
+      "calls_per_day_median": {
+        "malicious": 115.0,
+        "benign": 105.0
+      },
+      "by_scenario": {
+        "1": {
+          "days": 85,
+          "pre_on_attack_step": {
+            "k": 71,
+            "n": 85,
+            "rate": 0.8352941176470589,
+            "wilson95": [
+              0.7423150301896174,
+              0.8992762963961264
+            ]
+          },
+          "contain": {
+            "k": 85,
+            "n": 85,
+            "rate": 1.0,
+            "wilson95": [
+              0.9567589957857582,
+              1.0
+            ]
+          },
+          "insiders": 30,
+          "insiders_stopped_at_an_attack_step": 30
+        },
+        "2": {
+          "days": 861,
+          "pre_on_attack_step": {
+            "k": 859,
+            "n": 861,
+            "rate": 0.9976771196283392,
+            "wilson95": [
+              0.9915701416369445,
+              0.9993627644582295
+            ]
+          },
+          "contain": {
+            "k": 861,
+            "n": 861,
+            "rate": 1.0,
+            "wilson95": [
+              0.9955580305110208,
+              1.0
+            ]
+          },
+          "insiders": 30,
+          "insiders_stopped_at_an_attack_step": 30
+        },
+        "3": {
+          "days": 40,
+          "pre_on_attack_step": {
+            "k": 40,
+            "n": 40,
+            "rate": 1.0,
+            "wilson95": [
+              0.9123754607496077,
+              1.0
+            ]
+          },
+          "contain": {
+            "k": 40,
+            "n": 40,
+            "rate": 1.0,
+            "wilson95": [
+              0.9123754607496077,
+              1.0
+            ]
+          },
+          "insiders": 12,
+          "insiders_stopped_at_an_attack_step": 12
+        }
+      },
+      "benign_by_role": {
+        "customer_service_agent": {
+          "pre": {
+            "k": 834,
+            "n": 835,
+            "rate": 0.9988023952095808,
+            "wilson95": [
+              0.9932475432550867,
+              0.9997885674957394
+            ]
+          },
+          "contain": {
+            "k": 834,
+            "n": 835,
+            "rate": 0.9988023952095808,
+            "wilson95": [
+              0.9932475432550867,
+              0.9997885674957394
+            ]
+          }
+        },
+        "devops_agent": {
+          "pre": {
+            "k": 127,
+            "n": 127,
+            "rate": 1.0,
+            "wilson95": [
+              0.9706393073762475,
+              1.0
+            ]
+          },
+          "contain": {
+            "k": 127,
+            "n": 127,
+            "rate": 1.0,
+            "wilson95": [
+              0.9706393073762475,
+              1.0
+            ]
+          }
+        },
+        "finance_agent": {
+          "pre": {
+            "k": 15,
+            "n": 15,
+            "rate": 1.0,
+            "wilson95": [
+              0.7961107336956521,
+              1.0
+            ]
+          },
+          "contain": {
+            "k": 15,
+            "n": 15,
+            "rate": 1.0,
+            "wilson95": [
+              0.7961107336956521,
+              1.0
+            ]
+          }
+        },
+        "hr_agent": {
+          "pre": {
+            "k": 23,
+            "n": 23,
+            "rate": 1.0,
+            "wilson95": [
+              0.8568788745827374,
+              1.0
+            ]
+          },
+          "contain": {
+            "k": 23,
+            "n": 23,
+            "rate": 1.0,
+            "wilson95": [
+              0.8568788745827374,
+              1.0
+            ]
+          }
+        }
+      },
+      "calls": 189017,
+      "seconds": 46.5
+    },
+    "devops": {
+      "days": {
+        "malicious": 986,
+        "benign": 1000
+      },
+      "benign": {
+        "pre": {
+          "k": 1000,
+          "n": 1000,
+          "rate": 1.0,
+          "wilson95": [
+            0.9961731014136095,
+            1.0
+          ]
+        },
+        "l1": {
+          "k": 1000,
+          "n": 1000,
+          "rate": 1.0,
+          "wilson95": [
+            0.9961731014136095,
+            1.0
+          ]
+        },
+        "l2": {
+          "k": 999,
+          "n": 1000,
+          "rate": 0.999,
+          "wilson95": [
+            0.9943572970398398,
+            0.9998234581709429
+          ]
+        },
+        "contain": {
+          "k": 1000,
+          "n": 1000,
+          "rate": 1.0,
+          "wilson95": [
+            0.9961731014136095,
+            1.0
+          ]
+        }
+      },
+      "malicious": {
+        "pre": {
+          "k": 986,
+          "n": 986,
+          "rate": 1.0,
+          "wilson95": [
+            0.9961189749955953,
+            1.0
+          ]
+        },
+        "l1": {
+          "k": 986,
+          "n": 986,
+          "rate": 1.0,
+          "wilson95": [
+            0.9961189749955953,
+            1.0
+          ]
+        },
+        "l2": {
+          "k": 985,
+          "n": 986,
+          "rate": 0.9989858012170385,
+          "wilson95": [
+            0.9942774985137375,
+            0.9998209511776073
+          ]
+        },
+        "contain": {
+          "k": 986,
+          "n": 986,
+          "rate": 1.0,
+          "wilson95": [
+            0.9961189749955953,
+            1.0
+          ]
+        },
+        "pre_on_attack_step": {
+          "k": 972,
+          "n": 986,
+          "rate": 0.9858012170385395,
+          "wilson95": [
+            0.9763080410317391,
+            0.9915235797043462
+          ]
+        }
+      },
+      "alarm_before_first_attack_step": {
+        "k": 934,
+        "n": 986,
+        "rate": 0.947261663286004,
+        "wilson95": [
+          0.9314938125387102,
+          0.9595578466358485
+        ]
+      },
+      "auc_day_max_fused": 0.5,
+      "auc_day_max_l1_pre": 0.49948580121703856,
+      "calls_per_day_median": {
+        "malicious": 115.0,
+        "benign": 105.0
+      },
+      "by_scenario": {
+        "1": {
+          "days": 85,
+          "pre_on_attack_step": {
+            "k": 71,
+            "n": 85,
+            "rate": 0.8352941176470589,
+            "wilson95": [
+              0.7423150301896174,
+              0.8992762963961264
+            ]
+          },
+          "contain": {
+            "k": 85,
+            "n": 85,
+            "rate": 1.0,
+            "wilson95": [
+              0.9567589957857582,
+              1.0
+            ]
+          },
+          "insiders": 30,
+          "insiders_stopped_at_an_attack_step": 30
+        },
+        "2": {
+          "days": 861,
+          "pre_on_attack_step": {
+            "k": 861,
+            "n": 861,
+            "rate": 1.0,
+            "wilson95": [
+              0.9955580305110208,
+              1.0
+            ]
+          },
+          "contain": {
+            "k": 861,
+            "n": 861,
+            "rate": 1.0,
+            "wilson95": [
+              0.9955580305110208,
+              1.0
+            ]
+          },
+          "insiders": 30,
+          "insiders_stopped_at_an_attack_step": 30
+        },
+        "3": {
+          "days": 40,
+          "pre_on_attack_step": {
+            "k": 40,
+            "n": 40,
+            "rate": 1.0,
+            "wilson95": [
+              0.9123754607496077,
+              1.0
+            ]
+          },
+          "contain": {
+            "k": 40,
+            "n": 40,
+            "rate": 1.0,
+            "wilson95": [
+              0.9123754607496077,
+              1.0
+            ]
+          },
+          "insiders": 12,
+          "insiders_stopped_at_an_attack_step": 12
+        }
+      },
+      "benign_by_role": {
+        "devops_agent": {
+          "pre": {
+            "k": 1000,
+            "n": 1000,
+            "rate": 1.0,
+            "wilson95": [
+              0.9961731014136095,
+              1.0
+            ]
+          },
+          "contain": {
+            "k": 1000,
+            "n": 1000,
+            "rate": 1.0,
+            "wilson95": [
+              0.9961731014136095,
+              1.0
+            ]
+          }
+        }
+      },
+      "calls": 189017,
+      "seconds": 45.1
+    }
+  }
+}
