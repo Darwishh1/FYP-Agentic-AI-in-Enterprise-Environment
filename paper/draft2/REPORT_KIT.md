@@ -10,6 +10,31 @@ Then work one chapter at a time. Every number must come from a file listed in Pa
 
 ---
 
+## Guiding idea: governance throughout, realism as the goal
+
+The project's end goal is a realistic enterprise on a small scale. Every part is governed as a real company would govern it: the limits, the security controls, the four layers and the agents. Governance is therefore not future work or an add-on. It is a thread through every chapter, and the next stage of the build adds to it from what the evaluation found.
+
+Governance controls that already exist and must be described as governance in the report:
+
+| Control | What it governs | Where |
+|---|---|---|
+| Least-privilege roles and database grants | What each agent may touch | `supabase/migrations/`, Ch III 3.2 |
+| Layer 3 policy rules | Which actions are allowed, held or blocked; auditable and versioned | `policy_v2.yaml`, Ch III 3.3 |
+| Human review inbox | Held actions wait for a person and never run on their own | `review_queue.py`, dashboard "Governance" panel |
+| Hold rule (`L4-HOLD`) | An uncertain judge verdict goes to a human, not to automatic approval | `reports/dev_pilot_20261221/ANALYSIS.md` |
+| Spend limits | USD 1 per provider per day, checked before every call | `llm_budget.yaml`, `logs/llm_spend.jsonl` |
+| Change control | Any change to a model, rule, prompt or threshold needs a new frozen version and a rerun | `paper/FREEZE.md`, tag `freeze-v1` |
+| Audit trail | Every call, verdict and score recorded | `logs/`, `runs/console/`, Ch III 3.2 telemetry schema |
+
+The next stage, governance that learns, is what the evaluation found that it needs:
+- false blocks on DevOps and payment work;
+- the behavioural baselines that did not transfer;
+- attacks that only the judge stopped.
+
+It will propose rule changes and judge examples from attacks and from false blocks. A human approves each change, and each approved round becomes a new frozen version (v1 → v2 → v3). In Draft 2.0, write it as the designed next stage that follows from the evidence, with the existing controls above as its base.
+
+---
+
 ## Part A. What is left in the whole project
 
 ### A1. The report (now, before 5 January 2027)
@@ -31,7 +56,7 @@ Then work one chapter at a time. Every number must come from a file listed in Pa
 | 1 | LLMail-Inject replay: real human-written attacks from Microsoft's competition fed through the email channel | Data downloaded and verified (`data/external/llmail_inject/`); sample rule agreed; code not written | Live model calls |
 | 2 | CERT r5.2: an unseen CERT release for the behavioural layers | Not downloaded (11 GB; 22 GB free on C:) | $0 |
 | 3 | Workday simulation: agents email each other during a normal day and a real attack arrives unannounced | Designed, not built | Live model calls |
-| 4 | Governance that learns from attacks and from false blocks, in rounds (v1 → v2 → v3, a new freeze tag each round) | Designed, not built | Mostly $0 |
+| 4 | Governance that learns from attacks and from false blocks, in rounds (v1 → v2 → v3, a new freeze tag each round), built on the existing controls in the guiding-idea table. Core to the project, not optional | Designed, not built; no research yet | Mostly $0 |
 | 5 | More compliant ("phishable") agent model so attacks reach the layers | Idea; needs a new freeze tag | Live |
 
 ### A3. Open items from PLAN.md that will be reported as limitations, not done
@@ -66,6 +91,7 @@ Then work one chapter at a time. Every number must come from a file listed in Pa
 - Sources and licences are in `reports/Real attack sources for agent testing.md`. Check every reference before use.
 
 ### Chapter III. Methodology
+- Present the controls in the guiding-idea table as one governance model of the simulated enterprise. This can be a short section or a thread through 3.2 to 3.5.
 - Keep 3.1 to 3.6 and update the timeline figure (fig 3.3) to show the freeze on 21 December and the final runs.
 - Add a new section, "Freeze and held-out evaluation protocol":
   - **Freeze:** 44 hashed files, tag `freeze-v1`, and a test that fails on any change (`paper/FREEZE.md`, `paper/freeze_manifest.json`).
